@@ -1,0 +1,14 @@
+{
+  "name": "fleet-kit",
+  "description": "Set up and run a fleet of Claude Code cloud chats for any project: a small core (chats the owner talks to, a coordinator, worker agents) and optional modules.",
+  "author": {
+    "name": "johnjp15"
+  },
+  "repository": "https://github.com/johnjp15/fleet-kit",
+  "keywords": [
+    "fleet",
+    "agents",
+    "orchestration"
+  ],
+  "version": "0.2.0"
+}

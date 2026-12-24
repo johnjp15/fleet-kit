@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""check-private: fail if what's about to be pushed holds a private word.
+
+  FLEET_PRIVATE_WORDS=<file> bin/check-private [<base>]     (base: default origin/main)
+
+For whoever improves the kit from a private project. The words are never in the kit: the list is a file outside
+it, one word, phrase or regular expression (Python's) a line. Each line is looked for as it stands and as an
+expression; upper and lower case are the same, in any alphabet; spaces around it, empty lines and lines starting
+with # don't count. Put in it: the project's name, its owner's names, addresses and machines, file paths, branch
+names, id prefixes, product words.
+
+It reads every commit from the base to HEAD, not only the sum (a word added and removed again would still be
+published): messages, authors, whole file names, added lines, and the branch's name. What a commit takes out,
+a deleted file's name included, is published already and doesn't count. Only commits: commit first.
+Exit 0: clean. 1: found something. 2: couldn't check, which is not a pass.
+"""
+import os, pathlib, re, subprocess, sys, unicodedata, warnings
+
+KIT = pathlib.Path(__file__).resolve().parent.parent
+EMPTY = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's empty tree
+
+
+def die(why):
+    print(f"check-private: {why}", file=sys.stderr)
+    sys.exit(2)
+
+
+def git(*args, ok=(0,)):
+    r = subprocess.run(["git", "--literal-pathspecs", "-C", str(KIT), *args], capture_output=True)
+    if r.returncode not in ok:
+        die(f"git {args[0]} failed: {r.stderr.decode(errors='replace').strip()}")
+    return r.stdout
+
+
+def norm(b):
+    return unicodedata.normalize("NFC", b if isinstance(b, str) else b.decode("utf-8", "replace"))
+
+
+def load():
+    path = os.environ.get("FLEET_PRIVATE_WORDS")
+    if not path:
+        die("set FLEET_PRIVATE_WORDS to the list's path")
+    p = pathlib.Path(path).resolve()
+    if p.is_relative_to(KIT):
+        die("the list is inside the kit; keep it outside")
+    try:
+        lines = [norm(l.strip()) for l in p.read_text("utf-8-sig").splitlines()]
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"can't read the list: {type(e).__name__}")
+    words = []
+    for n, l in enumerate(lines, 1):
+        if not l or l.startswith("#"):
+            continue
+        # The line's number, never its text: this output may end up in a log.
+        if re.search(r"\[[:.=]|\\[<>]", l):
+            die(f"line {n} of the list: [[:…:]], \\< and \\> aren't known here; use \\s, \\d, \\b")
+        try:
+            rx = re.compile(l, re.IGNORECASE)
+        except re.error:
+            die(f"line {n} of the list isn't a regular expression (put \\ before ( ) [ ] * + ?)")
+        if rx.search(""):
+            die(f"line {n} of the list matches everything")
+        words.append((l.casefold(), rx))
+    if not words:
+        die("the list is empty")
+    return words
+
+
+def main():
+    warnings.simplefilter("ignore")
+    words = load()
+    base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
+    git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
+    found = []
+
+    def look(where, text):
+        """Line by line, then as one text, so a phrase broken over two lines is seen too."""
+        text = norm(text)
+        whole = re.sub(r"\s+", " ", text)
+        hit = False
+        for line in text.split("\n"):
+            line = line.rstrip("\r")
+            if any(w in line.casefold() or rx.search(line) for w, rx in words):
+                found.append(f"{where}: {line}")
+                hit = True
+        if not hit and any(w in whole.casefold() or rx.search(whole) for w, rx in words):
+            found.append(f"{where}: over more than one line")
+
+    look("branch", git("symbolic-ref", "--short", "-q", "HEAD", ok=(0, 1)).strip())
+    commits = git("rev-list", f"{base}..HEAD").decode().split()
+    for c in commits:
+        look(f"{c[:7]} author", git("show", "-s", "--format=%an%n%ae%n%cn%n%ce", c))
+        look(f"{c[:7]} message", git("show", "-s", "--format=%B", c))
+        for parent in git("show", "-s", "--format=%P", c).decode().split() or [EMPTY]:
+            opts = ("--no-renames", "--no-ext-diff", "--no-textconv", "--no-color")
+            fields = git("diff", *opts, "--name-status", "-z", parent, c).split(b"\0")[:-1]
+            for status, name in zip(fields[::2], fields[1::2]):
+                if status == b"D":
+                    continue
+                shown = norm(name)
+                look(f"{c[:7]} file name", name)
+                patch = git("diff", *opts, "--text", "-U0", parent, c, "--", os.fsdecode(name))
+                added, hunk = [], False
+                for l in patch.split(b"\n"):
+                    hunk = hunk or l.startswith(b"@@ ")
+                    if hunk and l.startswith(b"+"):
+                        added.append(l[1:])
+                look(f"{c[:7]} {shown}", b"\n".join(added))
+    for f in dict.fromkeys(found):
+        print(f)
+    if found:
+        print(f"check-private: private words found (above) in {len(commits)} commits since {base}. "
+              "Take them out of the commits themselves, not in a new one on top.", file=sys.stderr)
+        return 1
+    print(f"check-private: clean, {len(commits)} commits since {base}.")
+    return 0
+
+
+sys.exit(main())

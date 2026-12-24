@@ -1,0 +1,15 @@
+{
+  "name": "fleet-kit",
+  "owner": {
+    "name": "johnjp15"
+  },
+  "plugins": [
+    {
+      "name": "fleet-kit",
+      "source": "./",
+      "description": "Set up and run a fleet of Claude Code cloud chats.",
+      "version": "0.1.0"
+    }
+  ],
+  "description": "The fleet kit: set up and run a fleet of Claude Code cloud chats."
+}

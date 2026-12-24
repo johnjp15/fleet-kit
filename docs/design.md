@@ -1,0 +1,42 @@
+# The design, and why
+
+## The rules
+1. **Nothing goes out without the owner.** Releases, protected branches and anything public wait for the owner's own message for that one thing; a yes passed on by a chat is checked where it was said.
+2. **Quality first, then speed, then usage** (the default order). Every change gets a fresh reviewer who didn't write it, and every check the project has. When, is the owner's choice: before it lands ("check first"), or, where slow checks hold changes back for hours, the quick ones before and the rest right after ("land fast"; what must never break still waits for its reviews). Releases come only from a commit with everything passed.
+3. **Parallel only where files don't overlap.** 4–6 worker agents in Normal mode; one writer per file.
+4. **Front ends think; worker agents work.** The owner talks only to 💬 and ⚙️ chats, which answer in a few lines, write briefs as files, approve plans, and hand all heavy work on; worker agents read the brief word for word.
+5. **Short contexts where the work is.** A worker agent does one brief or one fix round and hands off at ~250k tokens. Long-lived chats keep their state in files, so they can compact and carry on.
+6. **Spend by mode, never stall.** With the `usage` module, ⚙️ [setup] Usage reads the real % and recommends Careful, Normal or All out, with or without Overnight. Everything is pushed step by step, so a stop at the limit loses nothing and nothing waits for a restart after the reset.
+7. **Only what the project needs.** A small core, and modules chosen at setup (`modules.md`). No assumption about the language, the tests, or that there are any: what's particular to a project is an answer in its own `fleet.md`.
+
+## What the evidence says (short)
+- Verification is the bottleneck, not writing (Willison 2025, Osmani 2026, Cognition 2026). A reviewer with no shared context finds real bugs (Cognition: ~2 a PR, 58% severe); adding verification was the biggest fix in Cemri et al. (+15.6%).
+- More agents cost tokens roughly in proportion (Anthropic: multi-agent ~15× chat; agent teams ~7× a session) and on coding didn't beat one agent (Kim et al., SWE-bench Verified, −2% to −15%). So: one writer per area, a coordinator, extra tokens on checking.
+- Quality drops as context grows (Anthropic, Chroma 2025), and handoffs to fresh chats beat long compacted ones (Amp 2025). So worker agents start fresh. For the chats the owner talks to, compacting is the default all the same: no lost thread and no new chat to find. It's one setup question to change.
+- Plans first (Osmani, Cherny, Beck); every mistake becomes a permanent check (Hashimoto, Cherny).
+- Anthropic's own coding tests put Opus 5.6 ahead of Fable 5.2 at half the list price (anthropic.com/claude-opus-5-6-and-sonnet-5-6). So Opus builds; Fable gives a different model's eyes on the riskiest reviews and a short job on the hardest questions.
+- Fleets are a 2026 practice with little published data: roll out in stages and measure (tokens per landed change, bugs past the checks, changes undone, review find rate). Developers feel faster than they measure (METR 2025).
+
+## What running fleets taught us
+| What happened | The rule it became |
+|---|---|
+| One task list, independent review, a real gate and batches kept a steady pace | kept |
+| A coordinator kept for days grew huge; re-reading its own context was most of its cost | a new one between landings; it keeps its context small and lets subagents read |
+| A builder kept through long fix rounds re-read its whole history at every step | larger fix rounds go to a fresh builder from a short note |
+| Hitting the weekly limit left everything idle for days; nothing restarted it | health, modes, spare, everything pushed step by step |
+| Work stood still because an estimate said the week was used up; it wasn't | only Claude's own reading counts, and an estimate never holds due work back |
+| Chats named clock times for when the limit would be reached, and contradicted each other | the % now and points an hour, never a clock time |
+| A chat that had the owner's computer attached couldn't receive the fleet's messages | only a chat made for it is ever attached |
+| CLAUDE.md grew until every new chat started half full | keep it ~200 lines |
+| The owner had to paste a kickoff for every chat, then found background chats among those they talk to | one top-level chat; the tree of `roles/_rules.md` |
+| Each coordinator started the next, and the chain met the nesting limit again and again | one chat starts them all |
+| A new coordinator read the roster too early and waited for good | "your row is set: go" |
+| Front-end chats did heavy work themselves, wrote long answers, and corrected themselves in public | "Front-end chats", which the hook prints again after a compact |
+| Two explanations in words failed; a small moving picture worked at once | `visuals` |
+| A reviewer testing a release script ran it for real, with the real tool in reach (nothing went out) | stubs only, no token |
+| Slow runs went to heads that review then sent back | review first, then the slow checks |
+| Changes waited hours for slow checks that mostly found nothing in them | `land-fast`, for owners who take the trade |
+| Most first reviews found something, and each round cost hours | the builder's own attack and checklist; reviewers report everything in one pass |
+| A fix made after the attack was what broke the product | in risky code, later changes are attacked again |
+| Each change passed alone, and the owner worried about the sum | `product-check` |
+| The strongest model's own weekly limit filled before the week's | what it's spent on first, and two reviewers on the other model when it's out |

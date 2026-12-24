@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Write the state branch's files for the chosen modules (modules.md).
+
+  bin/render <out-dir> [module...]   only the core, and the modules named
+  bin/render --check                 render many choices; fail on a leftover mark, a gap in a numbered list, a step
+                                     named that isn't there, or a reference to a missing file
+"""
+import itertools, pathlib, re, shutil, sys, tempfile
+
+KIT = pathlib.Path(__file__).resolve().parent.parent
+# Where a template goes on the state branch, when it isn't its own name at the top.
+PLACES = {
+    "templates/handoff.md": "handoff/_template.md",
+    "templates/questions.md": "questions/_template.md",
+    "templates/kickoff.md": "roles/_kickoff.md",
+    "templates/topics/topic.md": "topics/_template.md",
+    "templates/visuals.md": "topics/visuals/README.md",
+}
+
+
+def load_modules():
+    mods = {}
+    for line in (KIT / "modules.md").read_text().splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        name = re.fullmatch(r"`([a-z-]+)`", cells[0])
+        if name and len(cells) == 4:
+            needs = re.findall(r"(not )?`([a-z-]+)`", cells[2])
+            mods[name[1]] = (needs, re.findall(r"`([^`]+)`", cells[3]))
+    return mods
+
+
+MODS = load_modules()
+NAMES = "|".join(sorted(MODS, key=len, reverse=True))
+
+
+def problem(on):
+    for m in on:
+        if m not in MODS:
+            return f"no module '{m}' in modules.md"
+        for no, other in MODS[m][0]:
+            if no and other in on:
+                return f"'{m}' doesn't go with '{other}'"
+            if not no and other not in on:
+                return f"'{m}' needs '{other}'"
+
+
+def text(src, on):
+    out = []
+    for line in src.splitlines(keepends=True):
+        marks = re.findall(r"\{(!?)(%s)\}" % NAMES, line)
+        if any((m in on) == bool(no) for no, m in marks):
+            continue
+        line = re.sub(r"\{!?(%s)\} ?" % NAMES, "", line)
+        line = re.sub(r"\{(!?)(%s):([^{}]*)\}" % NAMES, lambda x: x[3] if (x[2] in on) != bool(x[1]) else "", line)
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "".join(out))
+
+
+def place(rel):
+    if rel in PLACES:
+        return PLACES[rel]
+    if rel.startswith("templates/brief/"):
+        return rel.replace("templates/brief/", "briefs/_template/")
+    return rel.removeprefix("templates/")
+
+
+def render(out, on):
+    skip = {f for m, (_, files) in MODS.items() if m not in on for f in files}
+    for top in ("roles", "skills", "templates"):
+        for f in sorted((KIT / top).rglob("*")):
+            rel = f.relative_to(KIT).as_posix()
+            if f.is_dir() or rel in skip:
+                continue
+            to = out / place(rel)
+            to.parent.mkdir(parents=True, exist_ok=True)
+            # The setup skill talks about every module, so it is copied as it is.
+            to.write_text(f.read_text() if rel.startswith("skills/fleet-setup/") else text(f.read_text(), on))
+
+
+# Files the fleet makes as it runs, files of the kit or the project: named, but not on a fresh state branch.
+LATER = re.compile(r"[<>…]|^(kickoffs|gates)/|^(questions|handoff)/[a-z-]+\.md$|"
+                   r"^(modules|CLAUDE|README|SKILL|kit-notes|plan|approval|result|reasoning|cases|review|brief|experience|verdict)\.md$")
+# Words that name a module's chat, for lines that forgot their mark.
+CHATS = {"topics": "💬 [topic]", "health": "[setup] Health", "monitor": "Fleet health monitor", "usage": "[setup] Usage",
+         "holder": "the holder", "starter": "[setup] Starter", "slow-checks": "gate runner", "land-fast": "big run",
+         "product-check": "whole-product check", "pull-requests": "standing yes to pull requests", "breaking-cases": "breaking cases"}
+
+
+def gaps(t):
+    """Numbered steps that skip or repeat a number, once lines are left out. A list starts at 0 or 1."""
+    last, code = {}, False
+    for line in t.splitlines():
+        code ^= line.lstrip().startswith("```")
+        if line.startswith("#"):
+            last = {}
+        m = re.match(r"( *)(\d+)\. ", line)
+        if not m or code:
+            continue
+        depth, n = len(m[1]), int(m[2])
+        last = {d: v for d, v in last.items() if d <= depth}
+        if n not in ((0, 1) if depth not in last else (last[depth] + 1,)):
+            yield f"step {n} after {last.get(depth, 'nothing')}: {line.strip()[:50]}"
+        last[depth] = n
+
+
+def steps(t, inner):
+    """The step numbers of a text, headings such as "## 4." included; those of lists inside lists if asked."""
+    return {int(n) for n in re.findall(r"(?m)^(?:#+ |%s)(\d+)\. " % (" *" if inner else ""), t)}
+
+
+def missing_steps(rel, texts):
+    """"`file`, step 5" and a plain "step 5" or "steps 4 to 6", where that text has no such step."""
+    for m in re.finditer(r"(?:`?((?:roles|skills)/[^`<\s,)]+\.md)`?, )?(?<!'s )(?<!its )\bsteps? (\d+)(?: to (\d+))?", texts[rel]):
+        there = steps(texts.get(m[1] or rel, ""), not m[1])
+        for n in range(int(m[2]), int(m[3] or m[2]) + 1):
+            if n not in there:
+                yield f"names step {n} of {m[1] or 'its own'}, which isn't there"
+
+
+def check():
+    bad = {}
+    for f in {f for _, files in MODS.values() for f in files}:
+        if not (KIT / f).is_file():
+            bad[f"modules.md names {f}, which isn't there"] = ""
+    for n in range(len(MODS) + 1):
+        for on in itertools.combinations(MODS, n):
+            # Marks look at one or two modules, so small choices and nearly full ones cover them.
+            if problem(on) or 3 < n < len(MODS) - 4:
+                continue
+            with tempfile.TemporaryDirectory() as d:
+                out = pathlib.Path(d)
+                render(out, set(on))
+                texts = {f.relative_to(out).as_posix(): f.read_text() for f in out.rglob("*.md")}
+            for rel, t in texts.items():
+                if rel.startswith("skills/fleet-setup/"):
+                    continue
+                found = [f"mark left over: {m}" for m in re.findall(r"\{!?(?:%s)\b[^}]*\}?" % NAMES, t)]
+                found += gaps(t)
+                found += missing_steps(rel, texts)
+                found += [f"names '{w}' without `{m}`" for m, w in CHATS.items() if m not in on and w.lower() in t.lower()]
+                found += [f"a hole where words were left out: …{m}…" for m in re.findall(r"\S{1,20} {2,}[^\s#|].{0,20}", re.sub(r"(?m)^ +", "", t))]
+                for ref in re.findall(r"[^\s`\"'(),;:|*]+\.md\b", t):
+                    near = (pathlib.PurePosixPath(rel).parent / ref).as_posix()
+                    if not LATER.search(ref) and ref not in texts and near not in texts:
+                        found.append(f"names {ref}, which isn't there")
+                for ref, title in re.findall(r"`((?:roles|skills)/[^`<]+\.md|fleet\.md)`(?:'s|,) \"([^\"]+)\"", t):
+                    if ref in texts and title.rstrip(",.").lower() not in texts[ref].lower():
+                        found.append(f"names {ref}, \"{title}\": no such words there")
+                for x in found:
+                    bad.setdefault(f"{rel}: {x}", " ".join(on) or "the core alone")
+    for b, on in sorted(bad.items()):
+        print(b + (f"  (first seen with: {on})" if on else ""))
+    print(f"render --check: {len(bad)} problems")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(check())
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    if not sys.argv[1].strip() or sys.argv[1] in MODS:
+        sys.exit("render: the first word is the folder to write to, then the modules")
+    if problem(sys.argv[2:]):
+        sys.exit(f"render: {problem(sys.argv[2:])}")
+    render(pathlib.Path(sys.argv[1]), set(sys.argv[2:]))
