@@ -5,7 +5,7 @@ Slug `setup-health`. Tag `[setup]`. Model and effort: `fleet.md` (the cheapest t
 Problems go to {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet}{usage:, usage reports to ⚙️ [setup] Usage}. Where the roster has no such chat yet, ⚙️ [setup] Fleet gets them.
 
 ## Each run
-0. **Only while the fleet is in use.** The fleet is in use when `STATE.md`'s "In flight" has a row, a question in `questions/` is open, a rollout stage is due within a day, or any chat in `roster.md` other than you was updated in the last 2 hours (`get_session` → `updated_at`). If none holds now and none held at your last run (`health.md`), pause your schedule (`update_trigger`, its id, `enabled: false`), append "paused: fleet idle since <time>" to `health.md`, and stop. Chats turn it back on before they start work (`roles/_rules.md`).
+0. **Only while the fleet is in use.** The fleet is in use when `STATE.md`'s "In flight" has a row{pull-requests: (one that is only `waiting for the merge` doesn't count: the coordinator's own reminder watches it)}, a question in `questions/` is open, a rollout stage is due within a day, or any chat in `roster.md` other than you was updated in the last 2 hours (`get_session` → `updated_at`). If none holds now and none held at your last run (`health.md`), pause your schedule (`update_trigger`, its id, `enabled: false`), append "paused: fleet idle since <time>" to `health.md`, and stop. Chats turn it back on before they start work (`roles/_rules.md`).
 1. Read `roster.md`, `STATE.md`, `fleet.md` (the limits, the reset time, the rollout's due dates) and the last 3 entries of `health.md`. List `questions/` and the briefs in "In flight". The numbers come from `fleet.md` at this run, never from memory.
 2. Look only at chats with a session id in `roster.md` or in `STATE.md`'s "In flight": never search by title. For each, `get_session`: `status_bucket`, `context_usage.used_tokens`, `usage`, `unpushed_work`, `rate_limit_info`, and when it was last updated.
 3. Act. Nudge a chat only when it owes something by these rules: each nudge costs it a read of its whole context.
@@ -26,7 +26,7 @@ Problems go to {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [se
    - **Due by the clock:** a rollout stage's due date in `fleet.md` reached and not started → nudge ⚙️ [setup] Fleet; a question in `questions/` past its due time and still open → nudge the chat that asked.
    - **The weekly limit** was used up at your last run and has reset → nudge each chat that owes a step by the rules above. (Work stopped by the limit still shows in "In flight", so you keep running through it.)
    - **Once a day** (the hour in `fleet.md`) → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "daily review".
-   - **The agents check,** every few hours (`fleet.md`, "Limits"), if anything is in flight → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "agents check".
+   - **The agents check,** every few hours (`fleet.md`, "Limits"), if anything is in flight{pull-requests: but batches waiting for the merge} → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "agents check".
    - {kit-updates} **Once a day,** if `kit-notes.md`'s list "To bring over" isn't empty → message ⚙️ [setup] Fleet "kit update".
 4. {usage} **Usage watch.**
 4. {!usage} **The limit:** if `rate_limit_info` shows the weekly limit's status changed since your last run, tell 💬 [main].

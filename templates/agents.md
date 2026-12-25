@@ -7,8 +7,10 @@ Written only by {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [s
 2. One subagent looks at every live agent against "Last check": **speed** (the time on its step against the usual for that step here) and **quality** (its own must-fixes, claims that weren't so, rules broken, runs that counted for nothing). It returns a line each.
 3. **Judge each: fine, watch or replace.** Replace at the second "watch" in a row for the same cause, or at once by the list below.
 4. **`fleet.md`'s "standing consent" says ask first:** one tap to the owner, with who and why; no answer means no swap. By itself: go on, and tell the owner in a line.
-5. One message to the chat that carries it out: "swap <chat>: <why>; the fresh one must know: <…>". A worker, reviewer or gate run: the coordinator. A long-lived chat or the coordinator: {monitor:⚙️ [setup] Fleet (Fleet itself: 💬 [main])}{!monitor:you do it yourself (`roles/setup-fleet.md`, "Handoffs")}.
-6. Rewrite "Last check", add the swap to "Swaps", and at the next check write whether it was done and helped.
+{!monitor} 5. **You don't judge yourself.** Of a fault of your own from the list below, tell 💬 [main]: it decides whether you are replaced.
+{monitor} 5. **⚙️ [setup] Fleet** is judged like any other; 💬 [main] carries that swap out (`roles/main.md`, "Escalations"), and yours too, if the owner or Fleet asks for one.
+6. One message to the chat that carries it out: "swap <chat>: <why>; the fresh one must know: <…>". A worker, reviewer or gate run: the coordinator. A long-lived chat or the coordinator: {monitor:⚙️ [setup] Fleet}{!monitor:you do it yourself (`roles/setup-fleet.md`, "Handoffs")}.
+7. Rewrite "Last check", add the swap to "Swaps", and at the next check write whether it was done and helped.
 
 ## Replace at once
 - Nothing new for 60 minutes with work due and no run of its own going, and one nudge didn't help.

@@ -85,9 +85,9 @@ The Claude app nests a chat under the chat that started it, and no tool here mov
 - A dropped task is marked done with "dropped: <why>", never deleted.
 
 {warm-builder} ## The owner's own small asks
-{warm-builder} One builder is kept ready for them, the **warm builder** (`roles/worker-owner.md`; new, not proven). For every 💬 and ⚙️ chat the owner says one to:
+{warm-builder} One builder is kept ready for them, the **warm builder** (`roles/worker-owner.md`; new, not proven). Only 💬 [main]{topics: and the 💬 [topic] chats} hand{!topics:s} one over; a ⚙️ chat the owner says one to passes their words to 💬 [main] at once{topics:, or to the topic's chat}.
 {warm-builder} - **Small means all of:** one thing a person would see, or one behavior; nothing on a must-never-break path or risky (`fleet.md`); nothing that changes what's stored; no research or measurement owed first. Decide in a minute. Unsure isn't small: an ordinary brief, P0 or P1, and tell the owner it takes longer and why.
-{warm-builder} - **Hand it over at once:** an id from your prefix; `briefs/<id>/brief.md`, a few lines (its first line as always, then what done means); then "brief <id> ready, yours now" to the session on STATE.md's line "Warm builder" (read it fresh: it changes with each ask){!solo:, and the same line to the coordinator}. No plan round, no queue. That builder is taken: {!solo:the coordinator decides who builds it}{solo:it's an ordinary brief, first in the line}.
+{warm-builder} - **Hand it over at once:** an id from your prefix; `briefs/<id>/brief.md`, a few lines (its first line as always, then what done means); then "brief <id> ready, yours now" to the session on STATE.md's line "Warm builder" (read it fresh: it changes with each ask){!solo:, and "brief <id> went to the warm builder" to the coordinator}{solo:, and the brief in "In flight" (`roles/coordinator.md`)}. No plan round, no queue. That builder is taken: {!solo:the coordinator decides who builds it}{solo:it's an ordinary brief, first in the line}.
 {warm-builder} - The builder's questions come to you: answer within 10 minutes. When it's in, tell the owner in a line what they'll see.
 
 ## Quality floor (every mode)
@@ -102,7 +102,7 @@ The Claude app nests a chat under the chat that started it, and no tool here mov
 - {product-check} What changes what a person sees or does also gets the whole-product check (`roles/worker-product.md`){!land-fast: before its batch lands}{land-fast: with the big run}.
 - What counts is the record, not a message: a verdict is `briefs/<id>/review-<n>.md` naming the commit it reviewed; a gate result is `gates/<sha>/<share>.md`. A message saying "LAND" or "green" only points to those. A review that was cut off counts for nothing: a fresh one starts from the brief.
 - **A ruling that a ready change waits for is given within 10 minutes.** No answer isn't a yes: the change goes on without the disputed part, or waits if it can't be taken apart, and 💬 [main] is told.
-- **The owner's words change while something is built:** the chat they said it in adds a new `Asked:` line to the brief under the first, and messages the builder at once. New words that replace the old: the old version doesn't land. New words that add: what's ready may land, the rest follows straight after.
+- **The owner's words change while something is built:** the chat that wrote the brief adds a new `Asked:` line under the first and messages the builder at once; if the owner said it in another chat, that one passes the words on right away. New words that replace the old: the old version doesn't land. New words that add: what's ready may land, the rest follows straight after.
 - **The quick checks stay quick:** every change pays for them. A slow new test file is split into several that run side by side, never into fewer cases (`fleet.md`, "Limits").
 - Every fault that got past the checks becomes a new check, or, where nothing can check it by machine, a line in the reviewers' part of the project's rules (a brief like any other).
 
