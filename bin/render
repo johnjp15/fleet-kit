@@ -83,7 +83,8 @@ LATER = re.compile(r"[<>…]|^(kickoffs|gates)/|^(questions|handoff)/[a-z-]+\.md
 # Words that name a module's chat, for lines that forgot their mark.
 CHATS = {"topics": "💬 [topic]", "health": "[setup] Health", "monitor": "Fleet health monitor", "usage": "[setup] Usage",
          "holder": "the holder", "starter": "[setup] Starter", "slow-checks": "gate runner", "land-fast": "big run",
-         "product-check": "whole-product check", "pull-requests": "standing yes to pull requests", "breaking-cases": "breaking cases"}
+         "product-check": "whole-product check", "pull-requests": "standing yes to pull requests", "breaking-cases": "breaking cases",
+         "warm-builder": "warm builder"}
 
 
 def gaps(t):

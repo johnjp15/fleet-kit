@@ -81,16 +81,19 @@ Overnight (on top of any mode): no questions to the owner; recommendations becom
 ## The owner's standing consent
 - Archive finished worker agents and replaced chats: <yes | no: ask each time, through 💬 [main]; date asked>
 {health} - [setup] Health runs on Sonnet: <yes/no, date asked>
+{health} - Agents that work badly are swapped for fresh ones (`agents.md`): <ask first | by itself, the owner told each time; date asked, their words>. Never 💬 [main] or a chat with the owner's computer without their yes
 {pull-requests} - Standing yes to pull requests: <no: ask for each one | yes, opening them; date asked, their words>. Merging is always theirs
 {kit-updates} - General rules go to the kit's main branch without asking each time: <yes, while the kit's repo is <public | private> | no: ask each time; date asked, their words>
 
 ## Limits
 - Long-lived chats: **compact and carry on** | hand off at <tokens> (Opus 5.6 has a 400k window and compacts at about 367k). Worker agents hand off at 250k. A fresh chat here starts at <tokens> (measured at setup); if that's over about 100k, slim CLAUDE.md before raising anything.
-- Fix rounds: 2 (more only with the owner's yes) · open questions to the owner: one set of up to 3 taps per chat · a question's recommendation becomes the working choice after: 48 h{phone: · an answer to the owner: 5 lines at most}
+- Fix rounds: 2 (more only with the owner's yes) · open questions to the owner: one set of up to 3 taps per chat · a question's recommendation becomes the working choice after: 48 h{phone: · an answer to the owner: 5 lines and about 40 words, 60 at the very most}
+- The full check's time: a new test file over about <30> seconds is split; a check that grows by more than <30> seconds is said so in result.md
 - Chats at once: the account's own limit, not published.
 {usage} - Pace: spread to the weekly reset, 10% kept spare | full speed (the owner's choice). Daily guide: <20> points of the week in one UTC day.
 {usage} - Usage reports to the owner: <4 a day at these UTC times | only on a jump>
 {health} - [setup] Health: every hour (or the shortest the schedule allows: <noted at setup>), only while the fleet is in use: it pauses itself when idle, and the first chat to start work turns it back on · daily review at <hour UTC>
+{health} - The agents check: every <2> hours while anything is in flight
 {health} - Health schedule: <trigger id> (wakes the [setup] Health chat in roster.md)
 - Weekly limit resets: <weekday time UTC>
 

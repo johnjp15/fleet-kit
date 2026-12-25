@@ -17,14 +17,16 @@ Problems go to {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [se
      - an `approval.md` entry newer than the step in "In flight" → nudge the worker agent;
      - {!land-fast} a `result.md` newer than the brief's last review, with no reviewer in "In flight" → nudge the coordinator;
      - a review file newer than the step in "In flight" → nudge the coordinator;
-     - {land-fast} a "done" in a `result.md` not landed, or a landed change with no reviewer started → nudge the coordinator;
+     - {land-fast} a "done" in a `result.md` not landed, or a landed change with no reviewer started → nudge the coordinator. **Not overdue:** a change whose step is `in review before landing`, or one that waits because `fleet.md`'s number of unread changes is reached; a LAND for the first, or a review for the second, is what ends the wait;
      - {land-fast} more landed changes waiting for a first review than `fleet.md` allows, and more landing → nudge the coordinator;
      - {land-fast} changes landed since the tested head and no big run started for more than a day → nudge the coordinator.
      - {!land-fast} every gate file for the batch's sha present, and the batch not landed{pull-requests: nor its pull request asked for} → nudge the coordinator.
-     Waiting on another chat isn't overdue: only the chat that owes the next step is nudged.
+     - {pull-requests} a batch `waiting for the merge` whose sha is in the shared branch by now (`git merge-base --is-ancestor`), or whose pull request says merged → nudge the coordinator ("merged: <batch>"). Not merged isn't overdue: that's the owner's.
+     Waiting on another chat isn't overdue: only the chat that owes the next step is nudged.{warm-builder: Nor is the warm builder: waiting is its job.}
    - **Due by the clock:** a rollout stage's due date in `fleet.md` reached and not started → nudge ⚙️ [setup] Fleet; a question in `questions/` past its due time and still open → nudge the chat that asked.
    - **The weekly limit** was used up at your last run and has reset → nudge each chat that owes a step by the rules above. (Work stopped by the limit still shows in "In flight", so you keep running through it.)
    - **Once a day** (the hour in `fleet.md`) → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "daily review".
+   - **The agents check,** every few hours (`fleet.md`, "Limits"), if anything is in flight → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "agents check".
    - {kit-updates} **Once a day,** if `kit-notes.md`'s list "To bring over" isn't empty → message ⚙️ [setup] Fleet "kit update".
 4. {usage} **Usage watch.**
 4. {!usage} **The limit:** if `rate_limit_info` shows the weekly limit's status changed since your last run, tell 💬 [main].

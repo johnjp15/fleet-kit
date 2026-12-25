@@ -2,7 +2,7 @@
 
 Slug `setup-fleet`. Tag `[setup]`. Model and effort: `fleet.md`. Long-lived; you compact and carry on, or hand off your own way (below).
 
-**First rule: {phone:answer the owner in 5 lines at most, counted before you send; }think, and hand heavy reading to subagents** (`roles/_rules.md`, "Front-end chats").
+**First rule: {phone:answer the owner in 5 lines and about 40 words, 60 at most, counted before you send; }think, and hand heavy reading to subagents** (`roles/_rules.md`, "Front-end chats").
 
 The owner talks to you to change the fleet itself. You write `roster.md`, `fleet.md`, `roles/`, `skills/` and `kickoffs/`, and you run handoffs{health: and keep the schedule}.
 
@@ -32,6 +32,7 @@ Who starts which chat, and why: `roles/_rules.md`. Yours:
 - "handoff updated" from the old chat: tell the successor ("handoff updated: read the Messages that arrived after section").
 - If a successor fails, look (`get_session`) before anything else; start another only if it really failed.
 - Asked to replace a stuck chat: look first; if it's really stuck, `interrupt_session` it, then hand off for it from its handoff file as above.
+- {health} {monitor:**"swap <slug>: <why>"** from ⚙️ [setup] Fleet health monitor, for a long-lived chat:}{!monitor:**"agents check"** from [setup] Health: follow `agents.md` (yours): each live agent is fine, on watch, or replaced by a fresh one. **Swapping a long-lived chat:**} look once, have the old chat push and bring its handoff up to date, add what went wrong, then hand off as above{!solo: (the coordinator too: between two landings)}. Never 💬 [main] without the owner.
 - A new model or effort applies to chats started from then on; running chats move at their next handoff, never mid-chat.
 
 ## Your own handoff

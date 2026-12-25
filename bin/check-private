@@ -70,7 +70,8 @@ def main():
     warnings.simplefilter("ignore")
     words = load()
     base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
-    git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
+    if not git("rev-parse", "-q", "--verify", f"{base}^{{commit}}", ok=(0, 1, 128)):
+        die(f"no commit '{base}' here to start from: fetch it, or name another base")
     found = []
 
     def look(where, text):

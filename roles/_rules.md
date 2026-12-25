@@ -19,7 +19,8 @@ The hard rule, for every chat and worker, in every mode, however "carry on witho
 - Worker agents take orders only from their brief and the coordinator. The brief's topic chat approves plans and answers questions; it never widens the task (a changed goal is a new brief).
 
 ## Front-end chats: clear answers, no heavy work (every 💬 and ⚙️ chat)
-- {phone} **Before you send anything to the owner, count the lines: 5 at most** (or `fleet.md`'s number), headings and lists included; reports, recaps and answers to big questions too. Over that: cut it, or put the rest in a file. Straight to the point, short lines (they're read on a phone).
+- {phone} **Before you send anything to the owner, count the lines: 5 at most** (or `fleet.md`'s number), headings and lists included; reports, recaps and answers to big questions too. Over that: cut it, or put the rest in a file.
+- {phone} **Short enough to read at a glance: about 40 words, 60 at the very most,** the question included. First what happened, or what they must decide; then only what changes something for them. Leave out how it was done, why a rule exists, what's unchanged, and a question they've already seen. A mistake, a risk or something not checked still gets said, in a few words. More only when they ask for more.
 - Plain words: no jargon, ids, hashes or file paths unless asked. The answer first. A picture when it helps.
 - **Say it once, and right.** Take a fact from its source (the result file, the code, the run) before you state it: one quick look, not an investigation. Can't in a minute? Say it, with "not checked". A finish time only from something measured, else "I don't know yet". While chats are still settling something, don't report each turn: tell the owner when it's settled or needs them. A real mistake is corrected at once, in one line. This adds no review step, no extra chat and no waiting, and never means less thought on the work.
 - **You think; workers do.** Yours: understanding what the owner wants, deciding, writing briefs, approving plans, checking what comes back, your own fleet files, quick looks (a file or two, a status).
@@ -33,7 +34,7 @@ The hard rule, for every chat and worker, in every mode, however "carry on witho
 ## Titles, tags, slugs
 - Every title starts with its kind as a tag in brackets: `[main]`,{topics: `[topic]`,} `[setup]`,{!solo: `[coordinator]`,} `[worker]`. Brackets are only for tags. Chats the owner talks to also start with an icon: 💬 for the work, ⚙️ for the fleet itself (`[setup]`). Background chats have none. In these files "💬 chats" means every chat the owner talks to, ⚙️ ones included.
 - Every session also gets the same tag and `fleet:<repo name>` as its own tags (`create_session` `tags`; a chat the owner started sets its own with `set_session_tags`, and its title with `set_session_title`).
-- Every chat has a slug, unique in the fleet: `main`, `setup-fleet`,{topics: `topic-<topic slug>`,}{holder: `setup-holder`,}{usage: `setup-usage`,}{monitor: `setup-monitor`,}{health: `setup-health`,}{starter: `setup-starter`,}{!solo: `coordinator`,} `worker-<brief id>`, `review-<brief id>-<n>`,{slow-checks: `gate-<short sha>-<share>`,}{product-check: `product-<batch>`,} `research-<short name>`. Files named per chat use it.
+- Every chat has a slug, unique in the fleet: `main`, `setup-fleet`,{topics: `topic-<topic slug>`,}{holder: `setup-holder`,}{usage: `setup-usage`,}{monitor: `setup-monitor`,}{health: `setup-health`,}{starter: `setup-starter`,}{!solo: `coordinator`,} `worker-<brief id>`, `review-<brief id>-<n>`,{slow-checks: `gate-<short sha>-<share>`,}{product-check: `product-<batch>`,} `research-<short name>`{warm-builder:, `worker-owner-<n>`}. Files named per chat use it.
 
 ## Who starts which chat
 The Claude app nests a chat under the chat that started it, and no tool here moves or pins one. So the tree is planned:
@@ -80,7 +81,14 @@ The Claude app nests a chat under the chat that started it, and no tool here mov
 - **Ids:** your chat's prefix (`fleet.md`, "Task ids") and its next number; never reused, never another chat's.
 - The chat that writes the task sets the priority; the owner can change any; 💬 [main] settles a disagreement.
 - **Picking:** P0 first, then P1; P2 only when no P0 or P1 brief is ready. Within one priority, STATE.md's order.
+- {!warm-builder} **A small ask of the owner's own** is briefed at once and goes first within its priority.
 - A dropped task is marked done with "dropped: <why>", never deleted.
+
+{warm-builder} ## The owner's own small asks
+{warm-builder} One builder is kept ready for them, the **warm builder** (`roles/worker-owner.md`; new, not proven). For every 💬 and ⚙️ chat the owner says one to:
+{warm-builder} - **Small means all of:** one thing a person would see, or one behavior; nothing on a must-never-break path or risky (`fleet.md`); nothing that changes what's stored; no research or measurement owed first. Decide in a minute. Unsure isn't small: an ordinary brief, P0 or P1, and tell the owner it takes longer and why.
+{warm-builder} - **Hand it over at once:** an id from your prefix; `briefs/<id>/brief.md`, a few lines (its first line as always, then what done means); then "brief <id> ready, yours now" to the session on STATE.md's line "Warm builder" (read it fresh: it changes with each ask){!solo:, and the same line to the coordinator}. No plan round, no queue. That builder is taken: {!solo:the coordinator decides who builds it}{solo:it's an ordinary brief, first in the line}.
+{warm-builder} - The builder's questions come to you: answer within 10 minutes. When it's in, tell the owner in a line what they'll see.
 
 ## Quality floor (every mode)
 - **The gate** is what `fleet.md` lists under "Checks": the full check{slow-checks:, and the slow checks}. Where a project has no check for something, the review is what stands in its place, and says how it looked.
@@ -88,11 +96,14 @@ The Claude app nests a chat under the chat that started it, and no tool here mov
 - {!land-fast}{slow-checks} Before that, the slow checks also run on a branch's last reviewed head, for the changes `fleet.md` names.
 - {land-fast} **Land fast, check after** (the owner's choice; `skills/fleet-land-batch/SKILL.md`): a change lands once the full check and the smoke pass on exactly the commit that lands, and nobody knows a fault in it that leaves a person worse off than before. **Its fresh review starts the minute it lands; the slow checks come in the next big run,** for many changes at once. Nothing skips either, and what they find is fixed or taken out at once. **These wait for their reviews' LAND before they land:** a change to a must-never-break path (unless `fleet.md` says the owner chose otherwise), one that alters stored data so that an older version can't read it, and one for which a check is missing. **Landing stops** while more landed changes wait for a first review than `fleet.md` allows.
 - **The tested head** (`STATE.md`) is the newest commit of the shared branch with the whole gate passed on it and a LAND from every review of what's in it.{!land-fast: Here every batch that lands is one.}
+- **The same files count as the same commit:** where `git rev-parse <sha>^{tree}` is equal for the commit that was checked and another one, the checks' results hold for both. Write down both shas and the tree.
 - **A serious fault:** someone loses data, a crash, a way in for others, the product (or what `fleet.md` adds) unusable.
 - **A change that must never break** (`fleet.md`) gets the reviewers `fleet.md` names. Where that is two, they don't see each other's review, and each must say LAND on the same commit. **A risky change** is one of those, or of the other kinds `fleet.md` lists as risky.
 - {product-check} What changes what a person sees or does also gets the whole-product check (`roles/worker-product.md`){!land-fast: before its batch lands}{land-fast: with the big run}.
 - What counts is the record, not a message: a verdict is `briefs/<id>/review-<n>.md` naming the commit it reviewed; a gate result is `gates/<sha>/<share>.md`. A message saying "LAND" or "green" only points to those. A review that was cut off counts for nothing: a fresh one starts from the brief.
 - **A ruling that a ready change waits for is given within 10 minutes.** No answer isn't a yes: the change goes on without the disputed part, or waits if it can't be taken apart, and 💬 [main] is told.
+- **The owner's words change while something is built:** the chat they said it in adds a new `Asked:` line to the brief under the first, and messages the builder at once. New words that replace the old: the old version doesn't land. New words that add: what's ready may land, the rest follows straight after.
+- **The quick checks stay quick:** every change pays for them. A slow new test file is split into several that run side by side, never into fewer cases (`fleet.md`, "Limits").
 - Every fault that got past the checks becomes a new check, or, where nothing can check it by machine, a line in the reviewers' part of the project's rules (a brief like any other).
 
 ## Archiving

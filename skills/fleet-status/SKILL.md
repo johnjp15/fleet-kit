@@ -3,7 +3,7 @@ name: fleet-status
 description: One-screen status of the fleet for the owner, with what's in flight, what landed, the mode and usage, problems and open questions. Use when the owner asks how things stand.
 ---
 
-Read `STATE.md`, `mode.md`,{usage: the top of `usage.md`,}{health: the last 3 entries of `health.md`,} the last lines of `results.md`, and every file in `questions/` from the state branch. Answer in {phone:5 lines at most}{!phone:one short screen}, in this order, leaving out what's empty; longer only if the owner asks for all of it (or on the status page):
+Read `STATE.md`, `mode.md`,{usage: the top of `usage.md`,}{health: the last 3 entries of `health.md`,} the last lines of `results.md`, and every file in `questions/` from the state branch. Answer in {phone:5 lines and 60 words at most}{!phone:one short screen}, in this order, leaving out what's empty; longer only if the owner asks for all of it (or on the status page):
 
 1. One line: how it's going (on track, slowed, blocked) and why.
 2. In flight: what a person would call each task, and its step.

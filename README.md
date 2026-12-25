@@ -17,7 +17,7 @@ In a Claude Code cloud chat for the project (one that has never had your compute
 
 > Set up a fleet for this project with the kit at github.com/johnjp15/fleet-kit.
 
-The chat attaches this repo, follows [skills/fleet-setup/SKILL.md](skills/fleet-setup/SKILL.md), asks up to 22 tap questions (a small project far fewer), shows the plan with the modules it proposes and, on **Go**:
+The chat attaches this repo, follows [skills/fleet-setup/SKILL.md](skills/fleet-setup/SKILL.md), asks up to 24 tap questions (a small project far fewer), shows the plan with the modules it proposes and, on **Go**:
 - seeds the project's **state branch** (`fleet-state`) with the shared files;
 - becomes **💬 [main]**, the one chat you pin and talk to most. The app nests a chat under the chat that started it, so every other chat sits under it: your topic chats, and one ⚙️ row that holds the fleet's own chats;
 - starts that row, ⚙️ [setup] Setup chats (the holder), which starts **⚙️ [setup] Fleet** (a small project has no holder: 💬 [main] starts Fleet itself). Fleet starts the coordinator, **[setup] Health** (a Sonnet chat its schedule wakes every hour while the fleet is in use) and, in later stages, has the topic chats and ⚙️ [setup] Usage started. You never paste a kickoff.
@@ -34,6 +34,7 @@ The core is in every fleet; the rest are modules ([modules.md](modules.md)): set
 | ⚙️ [setup] Fleet | core | yes | Changes the fleet itself; runs handoffs; owns the roster |
 | [coordinator] <project> batch <b> | core (with `solo`, 💬 [main] does it) | no | Starts builders and reviewers, lands changes (fast-forward only, exactly the commit that was checked) |
 | [worker] <id> <name> | core | no | One task: build, review or research |
+| [worker] Kept free for the owner's asks | `warm-builder` | no | Waits, set up and ready, for your next small ask |
 | 💬 [topic] <area> | `topics` | yes | Knows one area, writes briefs, approves plans, checks results |
 | [setup] Health | `health` | no | An hourly look, while the fleet is in use, for chats that are stuck and steps that are overdue |
 | ⚙️ [setup] Fleet health monitor | `monitor` | yes | Answers about the fleet's health; a daily review of what keeps going wrong |
@@ -84,6 +85,9 @@ In use for days, not weeks (Dec 2026), so not proven. Each is a setup question, 
 - `land-fast`: landing after the quick checks, with the review at once and the slow checks once a day;
 - `breaking-cases`: a second agent writing down what would break a risky change while it's built;
 - `product-check`: a look at the whole product before a batch lands;
+- `warm-builder`: a builder kept ready for the owner's small asks;
+- in `health`: agents that work badly swapped for fresh ones, asking first or by itself;
+- in `land-fast`: when the head has moved, all that's ready stacked and checked once;
 - `starter`: one idle chat starting every background chat;
 - two reviewers who don't see each other's review, for changes that must never break;
 - the slow checks on a branch's reviewed head, before it joins a batch;

@@ -10,6 +10,7 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 | A weekly limit that this project can reach | `usage` (needs `health`) |
 | All quick checks together take over about 15 minutes, or a check needs machines of its own | `slow-checks`: the quick ones stay "full", the rest become "slow" |
 | Must-never-break areas, and changes to them every week | `breaking-cases` |
+| Yes to 24 | `warm-builder` |
 | Pull requests in 22 | `pull-requests` |
 | Yes to 18 · Land fast in 19 · the right to push to the kit, and "yes" or "ask me" in 20 | `product-check` · `land-fast` · `kit-updates` |
 
@@ -22,6 +23,7 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 | Slow checks that can be split | Shares on separate machines, on the cheapest model. |
 | Land fast | **Only once a fast, a full and a smoke check exist.** "Full" holds every unit and integration test; "Smoke" shows in about a minute that the product opens and does its main thing (the full check may stand in for it where it shows that and takes under about 5 minutes). One is missing: start with Check first, make building it an early brief, and offer Land fast again when it's there. The project's own rules ask for more before a landing: changing them is a brief with the owner's yes. |
 | A push to the only shared branch deploys or publishes, or the branch is protected | A branch of the fleet's own (such as `fleet/next`), made from it at "Go" and named in the plan; moving work from it to the project's branch is a release, so the owner's. |
+| A push to any other branch publishes or deploys to people | Work branches get a prefix that sets nothing off; if every branch does, no fleet branch is pushed until the owner has settled it (switch that off for the prefix, or their yes to it). The state branch counts too. |
 | Pull requests are required and the owner wants no such branch | `pull-requests`: the fleet stops at a pushed branch; the owner says yes to each pull request, or once for all in 22. Merging stays theirs. |
 | No check at all | "none" in `fleet.md`: the review is the gate, and each brief's "Done means" says what a reader looks at. Propose a first small check (links, spelling, a build, one test) as an early brief; it isn't a condition. |
 | Must-never-break areas | Question 17: two reviewers apart, or one on the strongest model, in every mode. |

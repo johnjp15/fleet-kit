@@ -6,6 +6,7 @@ Written by the worker agent, again after each fix round.
 - What changed:
 - The list: every "Done means" line and every change the approval asked for → where it's done (file, function) → the test that shows it:
 - Checks run, with their result lines:
+- The full check's time before and after, on the same machine (none: leave out):
 - The attack: what it found, and what was done about each:
 - Known and open, with the topic chat's yes or no:
 - Not checked{slow-checks:, and the slow checks this change needs looked at}:

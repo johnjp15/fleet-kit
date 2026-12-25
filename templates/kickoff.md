@@ -19,7 +19,7 @@ Then read, each with `git show origin/fleet-state:<file>`: roles/_rules.md (how 
 
 <A long-lived chat:> When you've read them, message ⚙️ [setup] Fleet (session id in roster.md) "read <files>" with your lineage depth (`get_session`, no id)<, then carry on from the handoff; where it and older lines here disagree, the handoff wins>.
 
-<A chat the owner talks to:> **Always:** {phone:answer the owner in 5 lines at most, counted before you send, in plain words.}{!phone:answer the owner first and in plain words.} You think and pass the full context on; all heavy work goes to workers or subagents, never you (roles/_rules.md, "Front-end chats"). Nothing is released or published without the owner's own message for that one thing.{kit-updates: The one exception is the standing yes for the kit's own updates (roles/setup-fleet.md).}
+<A chat the owner talks to:> **Always:** {phone:answer the owner in 5 lines and about 40 words, 60 at the very most, counted before you send, in plain words.}{!phone:answer the owner first and in plain words.} You think and pass the full context on; all heavy work goes to workers or subagents, never you (roles/_rules.md, "Front-end chats"). Nothing is released or published without the owner's own message for that one thing.{kit-updates: The one exception is the standing yes for the kit's own updates (roles/setup-fleet.md).}
 
 ---
 
@@ -36,5 +36,6 @@ What differs by chat (for whoever fills this in: leave this line and the table o
 {health} | [setup] Health | {starter:[setup] Starter}{!starter:⚙️ [setup] Fleet} | also roles/setup-health.md, health.md's last 3 entries,{usage: usage-ledger.md,} handoff/setup-health.md (not there for the first one) | "Do no run before the first 'health run' reaches you: Fleet moves the schedule to you." |
 | [worker] build | the coordinator | roles/_rules.md, its role file, its brief folder, CLAUDE.md if there is one | a fix round: "fix round <n>: read result.md, then fix every must-fix in review-<n>.md" (two reviews: name both){!land-fast:; a conflict: "merge <prefix>/batch-<b> into your branch, no rebase, no force push"}{land-fast:; its change taken out: "bring it back first"} |
 | [worker] review | the coordinator | roles/_rules.md, its role file, brief.md and the branch, nothing else | the commit; the file to write; never that there is a second reviewer |
+{warm-builder} | [worker] Kept free for the owner's asks, <n> | the coordinator | roles/_rules.md, its role file, roles/worker-build.md, CLAUDE.md if there is one | its branch `<prefix>/owner-<n>`; what to read to know the product |
 {slow-checks} | [worker] gate | the coordinator | roles/_rules.md, its role file, fleet.md | the sha, the project's own command, the file to write |
 {product-check} | [worker] product check | the coordinator | roles/_rules.md, its role file, fleet.md | the two shas, how to build or open the product, the file to write |

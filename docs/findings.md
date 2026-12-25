@@ -29,6 +29,7 @@ Of Claude Code's cloud chats and of the kit. These facts change monthly: check b
 - The landing commit, taking a change out (also one landed in two rounds) and bringing it back, in a scratch repo: the other changes stay, and without reverting the revert the old part is indeed left out (Dec 2026).
 - `bin/check-private`, both ways: a private word in a file, a file's name, a message, an author, and one added and taken out again are all found; a clean branch passes; a missing or empty list is an error, not a pass (Dec 2026).
 - `bin/render --check` also finds a step list with a gap and a step that's named but isn't there (faults planted, Dec 2026).
+- Stacking several checked landing commits on a moved head, and taking one out of the middle, in a scratch repo: the others stay, and each merge's second parent is the commit that was reviewed (Dec 2026).
 - `install.sh` without modules named: reads them from the state branch in a single-branch clone; where it can't, it stops and installs nothing (Dec 2026).
 
-**Not tested:** the setup skill as it is now hasn't been run from start to end, for any kind of project; the README's three examples were walked on paper. The rules come from running a fleet, but their general wording and the split into modules haven't run anywhere yet.
+**Not tested:** the setup skill as it is now hasn't been run from start to end, for any kind of project; the README's three examples were walked on paper. The rules come from running a fleet, but their general wording and the split into modules haven't run anywhere yet. Nor have the warm builder, the agents check and stacking, as worded here.

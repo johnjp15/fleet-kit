@@ -33,6 +33,7 @@ Handoff: `none` · `ready <time>` · `successor <session id> <time>` · `done <t
 | roster.md, fleet.md, roles/, skills/, kickoffs/{kit-updates:, kit-notes.md, private-words.txt} | ⚙️ [setup] Fleet |
 | mode.md{usage:, usage.md} | {usage:⚙️ [setup] Usage (⚙️ [setup] Fleet before it exists)}{!usage:⚙️ [setup] Fleet} |
 {health} | health.md{usage:, usage-ledger.md} | [setup] Health (chats resuming it only append "resumed by …" to health.md) |
+{health} | agents.md | {monitor:⚙️ [setup] Fleet health monitor (⚙️ [setup] Fleet before it exists)}{!monitor:⚙️ [setup] Fleet} |
 {monitor} | monitor.md | ⚙️ [setup] Fleet health monitor (⚙️ [setup] Fleet before it exists) |
 | handoff/<chat slug>.md | that chat |
 | the status page's data file, if there is one (`fleet.md`) | the coordinator and 💬 [main]: the one file with two writers, so each fetches right before editing and changes only the rows it means to |
