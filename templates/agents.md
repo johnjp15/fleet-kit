@@ -8,7 +8,7 @@ Written only by {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [s
 3. **Judge each: fine, watch or replace.** Replace at the second "watch" in a row for the same cause, or at once by the list below.
 4. **`fleet.md`'s "standing consent" says ask first:** one tap to the owner, with who and why; no answer means no swap. By itself: go on, and tell the owner in a line.
 {!monitor} 5. **You don't judge yourself.** Of a fault of your own from the list below, tell 💬 [main]: it decides whether you are replaced.
-{monitor} 5. **⚙️ [setup] Fleet** is judged like any other; 💬 [main] carries that swap out (`roles/main.md`, "Escalations"), and yours too, if the owner or Fleet asks for one.
+{monitor} 5. **⚙️ [setup] Fleet** is judged like any other; 💬 [main] carries that swap out (`roles/main.md`, "Escalations").
 6. One message to the chat that carries it out: "swap <chat>: <why>; the fresh one must know: <…>". A worker, reviewer or gate run: the coordinator. A long-lived chat or the coordinator: {monitor:⚙️ [setup] Fleet}{!monitor:you do it yourself (`roles/setup-fleet.md`, "Handoffs")}.
 7. Rewrite "Last check", add the swap to "Swaps", and at the next check write whether it was done and helped.
 
