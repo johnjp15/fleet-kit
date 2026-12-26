@@ -30,7 +30,7 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 | Whole-product check | The everyday things from the answer; the first "Good build" is the shared branch's head at setup. |
 | Full speed (question 2) | `mode.md`: "Pacing: none"; work still survives a stop: everything pushed step by step. |
 | An inbound feed (chat, reviews, issues) | A scheduled digest chat, never a live watcher. |
-| A chat needs the owner's computer | Its own chat (slug `computer`), started when it's needed, for the one computer named; no other chat is ever attached. |
+| A chat needs the owner's computer | Its own chat, one per computer (slug `computer`, a second one `computer-2`), started when it's needed, for the computer named, with a brief that says what it may do; no other chat is ever attached. |
 | Stages | `fleet.md`'s rollout table: a week apart; its rule says when a stage is kept. A stage with nothing in it falls away. |
 
 ## Always

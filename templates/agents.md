@@ -22,7 +22,7 @@ Written only by {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [s
 ## Not a reason
 - A hard task, a slow machine, waiting for the owner, for room or for another chat. A fix builder doesn't answer for the one before it.
 - **A reviewer's verdict.** Never swap one for a FIX{land-fast: or an OUT}.
-- **Chats idle on purpose aren't slow:** a builder waiting for its review{starter:, [setup] Starter}{holder:, the holder}{warm-builder:, the warm builder}.
+- **Chats idle on purpose aren't slow:** a builder waiting for its review, a chat with the owner's computer attached{starter:, [setup] Starter}{holder:, the holder}{warm-builder:, the warm builder}.
 - Size alone.
 
 ## How a swap goes

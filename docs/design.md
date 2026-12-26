@@ -42,5 +42,6 @@
 | New tests made the quick check several times slower, and every landing paid for it | slow test files are split, never cut; each result names the check's time |
 | A small ask waited hours for a free builder and minutes for the work | `warm-builder` |
 | A change landed with words the owner had changed since | the brief is read again just before landing |
+| Messages with a new term were read long after they were sent, by builders at work | the term goes into its file first; builders read the files again before "done", the coordinator before landing |
 | Each change passed alone, and the owner worried about the sum | `product-check` |
 | The strongest model's own weekly limit filled before the week's | what it's spent on first, and two reviewers on the other model when it's out |

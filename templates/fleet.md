@@ -9,6 +9,7 @@ Written by ⚙️ [setup] Fleet from the setup answers. Change it by talking to 
 - **What a push to the shared branch sets off:** <nothing | checks only>. {!pull-requests:Never a protected branch, or one whose push deploys or publishes.}{pull-requests:It takes pull requests only; merging one sets off: <nothing | checks only | a deploy or publish: then each merge is a release, the owner's>.}
 - Made from: <the project's own main branch, where the fleet has a branch of its own; moving work there is a release, the owner's | it is the project's main branch>
 - **Only the owner releases:** <protected branches, releases, package or store uploads, deploys to users, a public repo or site>. Never without asking: these, pull requests, force pushes, new paid services or accounts.
+- **Real services** a build or script here can reach: <none found | each, and the test tool that blocks it, or how to block it>. Only the owner makes a real request, sending or payment (roles/_rules.md, "Never").
 - State branch: fleet-state (read and written with plain git: roles/_rules.md)
 - Task list: <path or issue tracker | the briefs folder>
 - Status page: <none | the artifact's address, its data file, how to update it>

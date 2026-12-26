@@ -22,7 +22,7 @@ Problems go to {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [se
      - {land-fast} changes landed since the tested head and no big run started for more than a day → nudge the coordinator.
      - {!land-fast} every gate file for the batch's sha present, and the batch not landed{pull-requests: nor its pull request asked for} → nudge the coordinator.
      - {pull-requests} a batch `waiting for the merge` whose sha is in the shared branch by now (`git merge-base --is-ancestor`), or whose pull request says merged → nudge the coordinator ("merged: <batch>"). Not merged isn't overdue: that's the owner's.
-     Waiting on another chat isn't overdue: only the chat that owes the next step is nudged.{warm-builder: Nor is the warm builder: waiting is its job.}
+     Waiting on another chat isn't overdue: only the chat that owes the next step is nudged. A chat with the owner's computer attached is never nudged or reported for being quiet.{warm-builder: Nor is the warm builder: waiting is its job.}
    - **Due by the clock:** a rollout stage's due date in `fleet.md` reached and not started → nudge ⚙️ [setup] Fleet; a question in `questions/` past its due time and still open → nudge the chat that asked.
    - **The weekly limit** was used up at your last run and has reset → nudge each chat that owes a step by the rules above. (Work stopped by the limit still shows in "In flight", so you keep running through it.)
    - **Once a day** (the hour in `fleet.md`) → message {monitor:⚙️ [setup] Fleet health monitor}{!monitor:⚙️ [setup] Fleet} "daily review".
