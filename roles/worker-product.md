@@ -8,7 +8,7 @@ Why: each change is tested and reviewed alone, and nobody looks at the sum. Smal
 2. **The same everyday things on both,** as a person would do them: about ten, the ones in `fleet.md` ("Everyday things"), else what people do most. Record them (pictures, films, output).
 3. **Look as a person who uses it daily, not as a tester:** slower, jumpier, busier, more words, more steps, a surprise? Then as someone who meets it for the first time.
 4. **Every difference a person could notice goes on a list:** asked for (its brief and the owner's yes), a fix, or **nobody asked**.
-5. Write `gates/<sha>/experience.md`, half a page, three pictures at most. First line `PASS <sha>` (OK) or `FAIL <sha>` (HOLD, with what and which change). "Nobody asked", and anything that changes how using it feels, goes to 💬 [main]{!land-fast: before landing}, not to a builder.
+5. Write `gates/<sha>/experience.md`, half a page, three pictures at most. First line `PASS <sha>` or `FAIL <sha>`; below it, for a `FAIL`, what and which change. "Nobody asked", and anything that changes how using it feels, goes to 💬 [main]{!land-fast: before landing}, not to a builder.
 6. Push it, then `job last` with the set your kickoff names (`roles/_rules.md`).
 
 A newer commit of the same job gets the check again only for what changed.

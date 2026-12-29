@@ -7,16 +7,17 @@ description: The coordinator's checklist to land reviewed changes, alone or seve
 
 # Land
 
-1. **Take the lock:** `job lock <job>`. Another's: go on with other work and look again at your next wake; never land without it. Over 3 hours old and its holder really gone: `--override "<who allowed it, why>"`, by you or a person, never by a worker.
-2. **Ask:** `job land-check <branch>`. It compares, on exactly the commit that would land, the brief's checks (`gates/<sha>/`), every review it asks for, result.md, and the terms added since "ready"; and that the shared branch's head is that commit's first parent.
+1. **Take the lock:** `job lock <job>`. Another's: an unlock wakes nobody, so set the job's reminder to 10 minutes and go on with other work; never land without it. Over 3 hours old and its holder really gone: `--override "<who allowed it, why>"`, by you or a person, never by a worker.
+2. **Ask:** `job land-check <branch>`. It compares, on exactly the commit that would land, the brief's checks (`gates/<sha>/`), every review it asks for, result.md, the terms added since "ready", and earlier rounds; that the shared branch's head is that commit's first parent{land-fast:, and that each change is one merge, so its reviewers saw all of it}; and that a change to one of `fleet.md`'s must-never-break paths names as many reviews as it needs.
    - **No:** do what each line says (a term added late, a must-fix: the builder; a missing review: `roles/coordinator.md`, "When it goes quiet"). Never reason a no away; a red is accepted only in writing.
+   - **"Which must never break: … reviews":** the chat that wrote the brief puts the missing one on its `Reviews:` line, the builder brings "Terms read:" up to date, and that review is started (`review-<n>b.md`).
    - {land-fast} **Yes with reviews still out** (only where the brief says `Lands: at once`): landing now is right, unless you know of a fault that leaves a person worse off than before. No more changes unread than `fleet.md` allows (default 5): over that nothing lands until reviews are in.
    - {!land-fast} Its first parent isn't the shared head: that's a stack of one, step 3.
    - {land-fast} **The head has moved:** a stack, step 3. The builder doesn't run again.
 3. **Several at once, or the head moved: a stack** in one check. From the shared branch's head, merge every change that's ready{land-fast: at that moment}, `git merge --no-ff <branch>` each, one merge commit per change and this way round, so any one can be taken out alone{!land-fast: (pushed as `<prefix>/batch-<job>-<n>`)}. Run the full check{land-fast: and the smoke} once, on the top, in the background, and write it to `gates/<top sha>/<check>.md`.
    - {!land-fast}{slow-checks} The gate runners start on it at the same time (below).
    - The owner's own asks go at the bottom, and in the very next stack. **At most one must-never-break change in a stack,** on top. At most about 6 changes a person can see. What gets ready meanwhile goes in the next; nothing waits for a stack to fill.
-   - **A conflict: never solve it yourself.** Leave the later one out; its builder merges the shared branch into its own once the rest is in (no rebase, no force push){land-fast: and makes its landing commit again}. That's a new commit: {land-fast:a must-never-break change gets its reviews again}{!land-fast:reviewed again}.
+   - **A conflict: never solve it yourself.** Leave the later one out;{land-fast: its round still being read: tell its builder once that round is in, not before (a FIX has it make a new landing commit anyway);} its builder merges the shared branch into its own once the rest is in (no rebase, no force push){land-fast: and makes its landing commit again}. That's a new commit: {land-fast:a must-never-break change gets its reviews again}{!land-fast:reviewed again}.
    - **A red on the top: nothing lands.** Whose it is: "Which change broke it", below. That one goes back to its builder with the output; the rest is stacked and checked again.{!land-fast: A branch that had merged this batch to settle a conflict is done again from the shared branch: it holds the change that left.}
    - Then `job land-check <top sha> <branch> <branch>…`. `git fetch` first and look once more at the briefs, `approval.md`, and fix files: the check took time. (`job` does both itself.)
    - The merges below the top were never checked by themselves: when a search ends on one, run the full check there before you believe it.
@@ -32,12 +33,13 @@ description: The coordinator's checklist to land reviewed changes, alone or seve
 {slow-checks} - **The verdict:** `fleet.md`'s gate verdict command on the stored result files, or, if it has none, `PASS` in every one. The base to compare with is the last tested head (none yet: the shared branch as it was at setup, run once too): a failure it had too isn't this run's, and is noted with its task.
 {land-fast} - **Passed, and every change in it has its reviews' LAND:** `job record <job> "tested" --set "Tested head: <sha>"`. A review missing: "tested, waits for the review of <id>". No head with an open must-fix counts as tested.
 {land-fast} - **Red:** the tested head stays. Find the change, fix it or take it out, then run what failed again, and the whole once before the release. Two red runs with nothing settled: tell 💬 [main]; nothing more lands in that area.
-{product-check}{slow-checks} - **HOLD from the whole-product check:** that change is fixed or taken out. "Nobody asked for this", or a change in how using it feels: 💬 [main] settles it first.
+{product-check}{slow-checks} - **`FAIL` from the whole-product check:** that change is fixed or taken out. "Nobody asked for this", or a change in how using it feels: 💬 [main] settles it first.
 {product-check}{!slow-checks} ## The whole-product check
-{product-check}{!slow-checks} A fresh chat (`roles/worker-product.md`) on the stack's top, before it lands, for what a person sees or does ("Landing checks": `experience`). HOLD: that change leaves the stack. "Nobody asked for this", or a change in how using it feels: 💬 [main] settles it first.
+{product-check}{!slow-checks} A fresh chat (`roles/worker-product.md`) on the stack's top, before it lands, for what a person sees or does ("Landing checks": `experience`). `FAIL`: that change leaves the stack. "Nobody asked for this", or a change in how using it feels: 💬 [main] settles it first.
 
 {land-fast} ## Something found after landing
 {land-fast} - **A serious fault** (`roles/_rules.md`; an "OUT" message): take the change out at once, then its builder fixes it. A later change stands on it and the revert conflicts: both out, or a fix at once if that's quicker, and tell 💬 [main].
+{land-fast} - **A FIX on a must-never-break change reaches you as well as the builder:** read its must-fixes, and only those. One could be read as an OUT, or you can't tell: out at once, and the builder is told "taken out: bring it back as the skill says". Never "nobody has it yet": whoever runs the shared branch has it (`fleet.md`).
 {land-fast} - **Anything else:** a fix, landed the same way.
 {land-fast} - Either way a task, and in results.md found by what and how long after. If a quick test could have seen it, that test is part of the fix.
 

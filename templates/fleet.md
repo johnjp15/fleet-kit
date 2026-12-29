@@ -29,8 +29,11 @@ Written by ⚙️ [setup] Fleet from the setup answers. Change it by talking to 
 {slow-checks}{!land-fast} - Slow checks on a branch's reviewed head too, before it joins a stack: <every behavior change | must-never-break changes only | none>
 {land-fast} - **Landing: Land fast, check after** (the owner, <date>, <their words>). The big run: once per release, before it; in between only <never | when …>.
 {land-fast} - Changes to a must-never-break path wait for their reviews before landing: <yes | no, the owner's words and date>. At most <5> landed changes wait for a first review; over that, landing stops.
+{land-fast} - Runs the shared branch's newest commit daily: <nobody | who, and how soon after a push>. A serious fault there is theirs at once.
 {!land-fast} - **Landing: check first** (review and gate, then land).
-- **Must never break:** <areas and paths | none> → reviewers per change: <two apart, on different models | one, on the strongest>, in every mode.
+- **Must never break:** <areas | none>. The next two lines are read by `job`, which lets no change to one of the paths land with fewer reviews:
+- Must-never-break paths: <`path/to/file`, `folder/`, `src/{a,b}.py` | none>
+- Reviews of a must-never-break change: <2, apart, on different models | 1, on the strongest>, in every mode
 - **Risky too:** <kinds of change whose faults only show in use, or that can't be undone | none>
 - Serious faults here, beside those in roles/_rules.md: <none | …>
 {product-check} - Whole-product check: base ("Good build"): <sha: the shared branch's head at setup, then the last build the owner tried and called good> · Everyday things: <about ten>
@@ -62,7 +65,8 @@ Models by name; check the current IDs at setup (Dec 2026: Opus `claude-opus-5-6`
 {product-check} | [worker] product check | Opus · xhigh | Fable · high | Fable · high |
 | [worker] research, and research subagents | Opus · medium | Opus · medium | Opus · medium |
 | Hard reasoning (a subagent){breaking-cases:, breaking cases} | Fable · high | Fable · high | Fable · high |
-| ⚙️ [setup] Fleet{watcher:, Watcher}{handoff-doc:, Handoff} | Opus · medium | Opus · medium | Opus · medium |
+| ⚙️ [setup] Fleet{handoff-doc:, Handoff} | Opus · medium | Opus · medium | Opus · medium |
+{watcher} | ⚙️ [setup] Watcher | Sonnet · high | Sonnet · high | Sonnet · high |
 {holder} | ⚙️ [setup] Setup chats (the holder) | Sonnet · low | Sonnet · low | Sonnet · low |
 {starter} | [setup] Starter | Sonnet · low | Sonnet · low | Sonnet · low |
 | Worker agents building at once{slow-checks: (gate runners don't count)} | <1–3> | <4–6> | <6–8, files permitting> |

@@ -13,12 +13,15 @@
   job board <file> [<time zone>]        the status page's data file (JSON), from STATE.md and the briefs
   lock and unlock of another's lock: --override "<who allowed it, and why>", once it is 3 hours old, never before
 
+From fleet.md it takes "shared branch:", "Fix rounds:", "Modules:" (land-fast or not), "Must-never-break paths:", and
+"Reviews of a must-never-break change:".
+
 Run it in any checkout or worktree of the project. It reads the state branch as it is on origin now, and writes only
 there: an ordinary commit and push, made again on the newest state when another chat was first, 4 tries. It never
 pushes another branch, merges, releases, or deletes. Who writes: FLEET_CHAT, else the first line of ~/.fleet-chat.
 Exit 0: yes, or done. 1: no. 2: couldn't look or couldn't write, which is never a yes.
 """
-import datetime, json, os, pathlib, random, re, subprocess, sys, tempfile, time
+import datetime, fnmatch, json, os, pathlib, random, re, subprocess, sys, tempfile, time
 
 TRIES, STALE_HOURS, LOCK = 4, 3, "landing.lock"
 SHA = r"[0-9a-f]{40}"
@@ -156,15 +159,84 @@ def briefs(key, value):
     return sorted(i for i in ids if i != "_template" and line(read(f"briefs/{i}/brief.md"), key) == value)
 
 
-def rounds(id):
-    """The newest review round's number, the files it must have, and all review files."""
-    b = read(f"briefs/{id}/brief.md")
-    want = [w for w in (line(b, "Reviews") or "").split("+") if w.strip()]
-    if not want or want[0].strip().lower() in ("none", "-") or "<" in want[0]:
-        no(f"{id}: its brief names no reviews (\"Reviews: <model and effort> + <…>\")")
-    found = [f for f in ls(f"briefs/{id}") if re.fullmatch(r"review-\d+[a-z]?\.md", f)]
-    n = max([int(re.search(r"\d+", f)[0]) for f in found], default=1)
-    return n, [f"review-{n}{chr(97 + i) if len(want) > 1 else ''}.md" for i in range(len(want))], found
+def reviewers(id):
+    """How many reviews its brief asks for. Anything but one "<model and effort>" each, joined by "+", is no answer."""
+    said = line(read(f"briefs/{id}/brief.md"), "Reviews") or ""
+    if said.lower() in ("", "none", "-"):
+        no(f"{id}: its brief names no reviews (\"Reviews: <model and effort> + <...>\")")
+    for one in said.split("+"):
+        words = one.lower().replace("·", " ").split()
+        if not re.fullmatch(r" *[A-Za-z][\w.-]*( +(· +)?[\w.-]+){0,2} *", one) or {"and", "or", "plus", "with", "then", "two", "both"} & set(words) \
+                or {"low", "medium", "high", "xhigh", "max"} & set(words[:-1]):
+            no(f"{id}: can't count the reviews in \"Reviews: {said}\": a model and its effort for each, with \" + \" between them and nothing else")
+    return said.count("+") + 1
+
+
+def when(path, *only):
+    """(commit, time) of the last change to a file, or of the last that touched a line like the one asked for."""
+    c = run("log", "-1", "--format=%H %ct", *only, f"origin/{BR}", "--", path).stdout.split()
+    return (c[0], int(c[1])) if c else None
+
+
+def before(a, b):
+    """On the state branch, a's commit came before b's. None: this clone is too shallow to tell."""
+    if not a or not b:
+        return False
+    shallow = pathlib.Path(git("rev-parse", "--git-common-dir").strip(), "shallow")
+    if a[0] == b[0]:
+        return None if shallow.is_file() and a[0] in shallow.read_text().split() else True
+    return run("merge-base", "--is-ancestor", a[0], b[0]).returncode == 0
+
+
+VERDICTS = "LAND|FIX|OUT"
+
+
+class Reviews:
+    """n: the round under way. now: {its file: (kind, commit)}. old: {file: (round, kind, commit)} of the rounds before it.
+    odd: names that say no round. want: how many reviewers. A round that's in, and whose builder has called another commit
+    ready since, is over: the next one is under way, with or without its files."""
+
+    def __init__(self, id):
+        self.id, self.want = id, reviewers(id)
+        files, self.odd, by = ls(f"briefs/{id}"), [], {}
+        for f in files:
+            if m := re.fullmatch(r"review-(\d+)[a-z]?\.md", f):
+                by.setdefault(int(m[1]), []).append(f)
+            elif re.fullmatch(r"review.*\.md", f, re.I):
+                self.odd.append(f)
+        self.ready = word(f"briefs/{id}/result.md", "READY")[1] if word(f"briefs/{id}/result.md", "READY")[0] else None
+        look = lambda f: word(f"briefs/{id}/{f}", VERDICTS + "|READING")
+        self.n = max(by, default=1)
+        self.old = {}
+        for r in range(1, self.n):
+            # Without a letter: a round of one, whatever the brief asks for by now.
+            fs = by.get(r, []) if f"review-{r}.md" in by.get(r, []) else self.names(r, max(self.want, 2) if r in by else self.want) + by.get(r, [])
+            self.old |= {f: (r, *look(f)) for f in fs}
+        need = self.names(self.n, self.want)
+        if self.want > 1 and f"review-{self.n}.md" in by.get(self.n, []):
+            need = need[1:]  # the brief asked for one when it was read
+        self.now = {f: look(f) for f in sorted({*need, *by.get(self.n, [])})}
+        if self.ready and all(k and k != "READING" and not same(c, self.ready) and self.answered(f, k, c) for f, (k, c) in self.now.items()):
+            self.old |= {f: (self.n, *v) for f, v in self.now.items()}
+            self.n += 1
+            self.now = {f: (None, "missing") for f in self.names(self.n, self.want)}
+
+    def names(self, n, k):
+        return [f"review-{n}{chr(97 + i) if k > 1 else ''}.md" for i in range(k)]
+
+    def answered(self, f, kind, sha):
+        """Its builder called a commit ready after this verdict was in (or, at work on the next, had done so)."""
+        return before(when(f"briefs/{self.id}/{f}", "-G", f"^{kind} {sha}"), when(f"briefs/{self.id}/result.md", "-G", f"^READY {self.ready or ''}")) is True
+
+    def unread(self):
+        return {f: k or c for f, (_, k, c) in self.old.items() if k in (None, "READING")}
+
+    def unanswered(self):
+        return {f: k for f, (_, k, c) in self.old.items() if k in ("FIX", "OUT") and not self.answered(f, k, c)}
+
+    def fix_rounds(self):
+        """The rounds that sent it back and were answered: a round after a conflict or a new term isn't one of them."""
+        return len({r for f, (r, k, _) in self.old.items() if k in ("FIX", "OUT") and f not in self.unanswered()})
 
 
 def names(text, key):
@@ -193,23 +265,92 @@ def remote(branch):
     return out[0]
 
 
-def review_faults(id, head, at_once):
-    n, need, found = rounds(id)
-    bad, out = [], []
-    for f in sorted(set(need) | {x for x in found if re.search(r"\d+", x)[0] == str(n)}):
-        kind, sha = word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")
-        if at_once and (sha == "missing" or kind == "READING"):
+def parents(sha):
+    return git("show", "-s", "--format=%P", sha).split()
+
+
+def inside(a, b):
+    return run("merge-base", "--is-ancestor", a, b).returncode == 0
+
+
+def land_fast():
+    """Reviewers read a landing commit against its first parent, and a change may land before they're done."""
+    m = re.search(r"(?m)^\W*Modules:(.*)$", read("fleet.md") or "")
+    return bool(m) and "land-fast" in re.split(r"[\s,`]+", m[1])
+
+
+def landing(sha, base):
+    """A merge whose first parent is in the shared branch: only then does the diff against it show the whole change."""
+    p = parents(sha) if tree(sha) else []
+    return len(p) == 2 and inside(p[0], base)
+
+
+def spread(p):
+    """a/{b,c}.py is a/b.py and a/c.py."""
+    m = re.search(r"\{([^{}]*)\}", p)
+    return [q for x in m[1].split(",") for q in spread(p[:m.start()] + x.strip() + p[m.end():])] if m else [p]
+
+
+def guarded():
+    """The must-never-break paths, and how many reviews a change to one of them needs (fleet.md)."""
+    text = read("fleet.md") or ""
+    m = re.search(r"(?mi)^\W*Must-never-break paths:(.*)$", text)
+    paths = re.findall(r"`([^`]+)`", m[1]) if m else []
+    if not m or "<" in m[1] or not paths and m[1].strip(" .*").lower() != "none":
+        no("fleet.md has no \"Must-never-break paths: `<path>`, `<folder>/`\" or \"Must-never-break paths: none\"")
+    k = re.search(r"(?mi)^\W*Reviews of a must-never-break change: *(\d+)", text)
+    return [q.removeprefix("./") for p in paths for q in spread(p)], int(k[1]) if k else 2
+
+
+def touched(sha, base):
+    """The must-never-break files a change touches. A file moved away counts under its old name."""
+    span = [parents(sha)[0], sha] if landing(sha, base) else [f"{base}...{sha}"]
+    files = [f for f in git("diff", "--name-only", "--no-renames", "-z", *span).split("\0") if f]
+    return [f for f in files if any(fnmatch.fnmatchcase(f, p) or f.startswith(p.rstrip("/") + "/") for p in guarded()[0])]
+
+
+def place(sha):
+    """"in" the shared branch, "out": it was in and a revert took it out, or None."""
+    top = remote(shared_branch())
+    if not tree(sha) or not inside(sha, top):
+        return None
+    merges, by = {sha}, {}
+    for c in git("log", "--format=%H%x1f%P%x1f%B%x1e", f"{sha}..{top}").split("\x1e"):
+        if c.strip():
+            h, p, body = c.strip("\n").split("\x1f", 2)
+            if sha in p.split()[1:]:
+                merges.add(h)
+            for x in re.findall(rf"This reverts commit ({SHA})", body):
+                by.setdefault(x, []).append(h)
+    gone = lambda c: any(not gone(x) for x in by.get(c, []))  # a revert may have been reverted itself
+    return "out" if any(map(gone, merges)) else "in"
+
+
+def review_faults(r, head, at_once, base=None):
+    """What stands between these reviews and a landing of head; and, landing at once, the files that aren't in yet.
+    base: reviewers read against a first parent, so a LAND counts only for a landing commit."""
+    bad, out = [f"{r.id}/{f}: a name that says no round (review-<n>.md, or review-<n>a.md): what does it hold?" for f in r.odd], []
+    for f, (kind, sha) in r.now.items():
+        if at_once and sha == "missing":
             out.append(f)
         elif kind is None:
-            bad.append(f"{id}/{f}: {sha}")
-        elif kind != "LAND":
-            bad.append(f"{id}/{f}: {kind}")
-        elif not same(sha, head):
-            bad.append(f"{id}/{f}: LAND is for {sha[:9]}, not {head[:9]}")
-    for f in found:
-        kind, sha = word(f"briefs/{id}/{f}", "FIX|OUT")
-        if kind and re.search(r"\d+", f)[0] != str(n) and same(sha, head):
-            bad.append(f"{id}/{f}: {kind} on this very commit, and nothing changed since")
+            bad.append(f"{r.id}/{f}: {sha}")
+        elif kind in ("FIX", "OUT") or kind == "READING" and not at_once:
+            bad.append(f"{r.id}/{f}: {kind}")
+        elif head and not same(sha, head):
+            bad.append(f"{r.id}/{f}: {kind} is for {sha[:9]}, not {head[:9]}")
+        elif base and not landing(sha, base):
+            bad.append(f"{r.id}/{f}: {kind} is for {sha[:9]}, which isn't a landing commit: its reviewer saw only a part of the change")
+        elif kind == "READING":
+            out.append(f)
+    for f, why in r.unread().items():
+        bad.append(f"{r.id}/{f}: {why}, and round {r.old[f][0] + 1} was started: that round comes in first")
+    late = r.unanswered()
+    for f, (_, kind, sha) in r.old.items():
+        if kind in ("FIX", "OUT") and head and same(sha, head):
+            bad.append(f"{r.id}/{f}: {kind} on this very commit, and nothing changed since")
+        elif f in late:
+            bad.append(f"{r.id}/{f}: {kind} came after READY: its builder hasn't answered it")
     return bad, out
 
 
@@ -242,29 +383,18 @@ def check_faults(wanted, head, near):
 
 def changed_after(id):
     """Files whose words may have changed since the builder said ready."""
-    def when(f, *only):
-        c = run("log", "-1", "--format=%H %ct", *only, f"origin/{BR}", "--", f"briefs/{id}/{f}").stdout.split()
-        return (c[0], int(c[1])) if c else None
-    shallow = pathlib.Path(git("rev-parse", "--git-common-dir").strip(), "shallow")
-    edge = shallow.read_text().split() if shallow.is_file() else []
     # Not any edit of result.md (the reviewers' ids come later): only of the lines that say the builder read the terms.
-    done, bad = when("result.md", "-G", "^(READY|Terms read)"), []
+    done, bad = when(f"briefs/{id}/result.md", "-G", "^(READY|Terms read)"), []
     if not done:
         return [f"{id}/result.md: missing"]
     for f in ls(f"briefs/{id}"):
         if f in ("brief.md", "approval.md") or re.fullmatch(r"fix-\d+\.md", f):
-            t = when(f)
-            if t[0] == done[0] and t[0] in edge:
+            ok = before(when(f"briefs/{id}/{f}"), done)
+            if ok is None:
                 bad.append(f"{id}/{f}: this clone is too shallow to tell whether it changed after result.md")
-            elif t[0] != done[0] and run("merge-base", "--is-ancestor", done[0], t[0]).returncode == 0:
+            elif not ok:
                 bad.append(f"{id}/{f} changed after result.md: its builder reads it, builds what's new, and brings \"Terms read:\" in result.md up to date")
     return bad
-
-
-def landed(id):
-    """The commit its builder called ready is in the shared branch."""
-    kind, sha = word(f"briefs/{id}/result.md", "READY")
-    return bool(kind and tree(sha)) and run("merge-base", "--is-ancestor", sha, remote(shared_branch())).returncode == 0
 
 
 def shared_branch():
@@ -302,7 +432,7 @@ def land_check(target, held):
             no("that is the shared branch itself")
         head = remote(target)
         parts = {target: head}
-    bad, out, wanted, near, jobs = [], [], [], [], set()
+    bad, out, wanted, near, jobs, fast = [], [], [], [], set(), land_fast()
     if head == base:
         bad.append("it's in already")
     elif base not in git("rev-list", "--first-parent", head).split():
@@ -319,18 +449,32 @@ def land_check(target, held):
             else:
                 merged.add(p[1])
         bad += [f"{b} @ {s[:9]} isn't in it" for b, s in parts.items() if s not in merged]
+    elif fast and parents(head)[0] != base:
+        bad.append(f"its first parent isn't {shared} ({base[:9]}): the landing commit is made again")
+    if fast:
+        bad += [f"{b} @ {s[:9]} isn't a landing commit (a merge into {shared}, --no-ff): its reviewers see only what's on top. It's made again"
+                for b, s in parts.items() if s != base and not landing(s, base)]
     for b, sha in parts.items():
         ids = briefs("Branch", b)
         if len(ids) != 1:
             bad.append(f"{len(ids)} briefs say \"Branch: {b}\", not one")
             continue
         text = read(f"briefs/{ids[0]}/brief.md")
-        faults, open_ = review_faults(ids[0], sha, (line(text, "Lands") or "").lower().startswith("at once"))
+        lands = (line(text, "Lands") or "").lower()
+        if lands not in ("at once", "after its reviews"):
+            bad.append(f"{ids[0]}: its brief's \"Lands:\" is \"{lands}\", neither \"at once\" nor \"after its reviews\"")
+        elif lands == "at once" and not fast:
+            bad.append(f"{ids[0]}: this fleet doesn't land at once (fleet.md, \"Modules\": no land-fast)")
+        r = Reviews(ids[0])
+        faults, open_ = review_faults(r, sha, lands == "at once", base if fast else None)
+        hits, need = touched(sha, base), guarded()[1]
+        if hits and r.want < need:
+            bad.append(f"{ids[0]} touches {', '.join(hits[:3])}, which must never break: {need} reviews, and its brief names {r.want}")
         bad += ready(ids[0], sha) + faults + changed_after(ids[0])
         out += [f"{ids[0]}/{f}" for f in open_]
         wanted += names(text, "Checks") or [f"(none named in {ids[0]}'s brief)"]
         jobs.add(line(text, "Job"))
-        near += [w[1] for f in rounds(ids[0])[2] if (w := word(f"briefs/{ids[0]}/{f}", "LAND"))[0]]
+        near += [v[-1] for v in [*r.now.values(), *r.old.values()] if v[-2] == "LAND"]
     for j in jobs:
         wanted += names(read(f"briefs/{j}/job.md"), "Landing checks")
     bad += check_faults(list(dict.fromkeys(wanted)), head, near)
@@ -435,15 +579,14 @@ def status(job):
         res = first(f"briefs/{id}/result.md") or "no result.md"
         cells = [f"{id} {branch}@{head[:9] or 'not on origin'}", re.sub(rf"({SHA})", lambda m: m[1][:9], res[:60])]
         try:
-            n, need, _ = rounds(id)
-            got = []
-            for f in need:
-                kind, sha = word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")
-                got.append(f"{kind} {sha[:9]}" if kind else sha)
-                if kind in (None, "READING"):
-                    waits.append(f"{id}/{f}")
-            cells.append(f"round {n}: " + ", ".join(got))
+            r = Reviews(id)
+            cells.append(f"round {r.n}: " + ", ".join(f"{k} {c[:9]}" if k else c for k, c in r.now.values()))
+            waits += review_faults(r, r.ready, False)[0]
+            if r.ready and place(r.ready) == "out":
+                waits.append(f"{id}: taken out of the shared branch")
         except Stop as e:
+            if e.code != 1:
+                raise
             cells.append(str(e))
             waits.append(f"{id}'s brief")
         if not word(f"briefs/{id}/result.md", "READY")[0]:
@@ -462,37 +605,51 @@ def status(job):
 def last(folder, rest):
     fetch()
     kind, _, id = folder.strip("/").partition("/")
+    r, late, more = None, {}, ""
     if kind == "gates" and len(rest) > 1:
         job, need = rest[0], rest[1:]
         got = {c: word(f"gates/{id}/{c}.md", "PASS|FAIL|CUT|RUNNING") for c in need}
         what = f"the set on {id[:9]}"
     elif kind == "briefs" and not rest:
         b = read(f"briefs/{id}/brief.md") or no(f"there's no briefs/{id}/brief.md")
-        job = line(b, "Job")
-        n, need, _ = rounds(id)
-        got = {f: word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING") for f in need}
-        what = f"round {n} of {id}"
+        job, r = line(b, "Job"), Reviews(id)
+        got, late = r.now, r.unanswered()
+        what = f"round {r.n} of {id}"
     else:
         lost("usage: job last briefs/<id> | job last gates/<sha> <job> <name>...")
-    if any(k in (None, "READING", "RUNNING") for k, _ in got.values()):
-        broken = [f"{f}: {why}" for f, (k, why) in got.items() if k is None and why != "missing"]
+    # A round before this one that isn't in yet counts too: its last reviewer speaks for both.
+    seen = {**got, **({f: v[1:] for f, v in r.old.items()} if r else {})}
+    if any(k in (None, "READING", "RUNNING") for k, _ in seen.values()):
+        broken = [f"{f}: {why}" for f, (k, why) in seen.items() if k is None and why != "missing"] + [f"{f}: a name that says no round" for f in (r.odd if r else [])]
         print("not the last: end your turn." + (" But not a verdict yet: " + "; ".join(broken) + ". Yours? Mend it, push, and ask again." if broken else ""))
         return
-    kinds, commits = [k for k, _ in got.values()], {s for _, s in got.values()}
+    kinds, commits = [k for k, _ in got.values()] + list(late.values()), {c for _, c in got.values()}
     to, text = "coordinator", ", ".join(f"{f} {k}" for f, (k, _) in got.items())
-    if kind == "briefs" and len(commits) > 1:
+    if late:
+        text += "; from an earlier round, in too late to be answered: " + ", ".join(f"{f} {k}" for f, k in late.items())
+    if r and r.odd:
+        text += f"; and {', '.join(r.odd)}, a name that says no round"
+    if r and len(commits) > 1:
         text += "; they read different commits, so it counts for nothing"
-    elif kind == "briefs" and "FIX" in kinds and "OUT" not in kinds:
+    elif r and "FIX" in kinds and "OUT" not in kinds:
         cap = re.search(r"(?mi)^Rounds: *(\d+)", b) or re.search(r"[Ff]ix rounds: *(\d+)", read("fleet.md") or "")
-        if n > int(cap[1] if cap else 2):
+        if r.fix_rounds() >= int(cap[1] if cap else 2):
             text += "; its fix rounds are used up"
         else:
             to = "builder"
-    address = line(read(f"briefs/{id}/result.md"), "Builder") if to == "builder" else line(read(f"briefs/{job}/job.md"), "Coordinator")
+        sent = [seen[f][1] for f in [*got, *late] if seen[f][0] == "FIX"]
+        # In already, where nothing may break: whether it stays in isn't the builder's to say.
+        if any(place(c) == "in" for c in sent) and (r.want > 1 or any(touched(c, remote(shared_branch())) for c in sent)):
+            more = "; it's in already, and must never break: if a FIX reads like an OUT, take the change out at once"
+    boss = line(read(f"briefs/{job}/job.md"), "Coordinator")
+    address = line(read(f"briefs/{id}/result.md"), "Builder") if to == "builder" else boss
     if not address and to == "builder":
-        to, address = "coordinator", line(read(f"briefs/{job}/job.md"), "Coordinator")
+        to, address = "coordinator", boss
         text += "; result.md names no builder"
-    print(f"the last: message the {to}, {address or 'whose address is missing (STATE.md, roster.md)'}, exactly this:\n{what}: {text}")
+    nobody = "whose address is missing (STATE.md, roster.md)"
+    print(f"the last: message the {to}, {address or nobody}, exactly this:\n{what}: {text}{more if to == 'coordinator' else ''}")
+    if more and to == "builder":
+        print(f"and the coordinator, {boss or nobody}, exactly this:\n{what}: {text}{more}")
 
 
 def board(path, zone):
@@ -501,9 +658,10 @@ def board(path, zone):
     if zone:
         import zoneinfo
         now = now.astimezone(zoneinfo.ZoneInfo(zone))
-    words = {"P0": "Must-do", "P1": "Should-do", "P2": "Nice-to-have"}
+    words, notes = {"P0": "Must-do", "P1": "Should-do", "P2": "Nice-to-have"}, []
 
     def change():
+        notes.clear()
         text = read(path) or '{"rows": []}'
         data = json.loads(text)
         inner = text.split("\n")[1:2] or [" "]
@@ -511,19 +669,47 @@ def board(path, zone):
         s = read("STATE.md") or no("there's no STATE.md")
         open_ = re.findall(r"(?m)^\| *([\w.-]+) *\|", (re.search(r"(?ms)^## Jobs\n(.*?)(?=^## |\Z)", s) or no("STATE.md has no \"## Jobs\""))[1])
         done = [r for r in data["rows"] if r.get("section") == "done"]
-        progress = []
+        progress, seen = [], when(path)
+
+        def is_done(id, title):
+            if id not in [r["id"] for r in done]:
+                done.insert(0, {"section": "done", "id": id, "title": title, "when": f"{now:%b} {now.day}"})
+
+        def where(id):
+            kind, sha = word(f"briefs/{id}/result.md", "READY")
+            return place(sha) if kind else None
         for job in open_:
             for id in briefs("Job", job):
-                b, res = read(f"briefs/{id}/brief.md"), first(f"briefs/{id}/result.md") or ""
-                row = {"id": id, "title": line(b, "Title") or id}
-                got = [word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")[0] for f in rounds(id)[1]]
-                if set(got) == {"LAND"} and landed(id):
-                    if id not in [r["id"] for r in done]:
-                        done.insert(0, {"section": "done", **row, "when": f"{now:%b} {now.day}"})
+                b, res, got = read(f"briefs/{id}/brief.md"), first(f"briefs/{id}/result.md") or "", []
+                try:
+                    r = Reviews(id)
+                    got = [k for k, _ in r.now.values()] + list(r.unanswered().values())
+                except Stop as e:  # one brief that can't be read doesn't stop the page: its row goes by result.md alone
+                    if e.code != 1:
+                        raise
+                    notes.append(str(e).removeprefix("no: "))
+                title, at_ = line(b, "Title") or id, where(id)
+                if set(got) == {"LAND"} and at_ == "in":
+                    is_done(id, title)
                     continue
-                step = 4 if {"FIX", "OUT"} & set(got) else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
+                done = [r for r in done if r["id"] != id]
+                step = 4 if {"FIX", "OUT"} & set(got) or at_ == "out" else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
                 p = re.search(r"\bP[012]\b", b)
-                progress.append({"section": "progress", **row, "priority": words[p[0]] if p else "", "step": step, "note": line(b, "Note") or ""})
+                progress.append({"section": "progress", "id": id, "title": title, "priority": words[p[0]] if p else "", "step": step, "note": line(b, "Note") or ""})
+        # Closed jobs: what was in progress here, and what was closed since this file was last written. Not older ones:
+        # a row somebody took off the list stays off.
+        shown = [r["id"] for r in data["rows"] if r.get("section") == "progress"]
+        for job in re.findall(r"(?m)^- [\d-]+ \*\*([\w.-]+)\*\*", s.partition("\n## Landed recently\n")[2]):
+            if job in open_:
+                continue
+            new = not seen or not before(when(f"briefs/{job}/job.md"), seen)
+            for id in briefs("Job", job):
+                at_ = where(id)
+                if at_ == "in" and (new or id in shown):
+                    is_done(id, line(read(f"briefs/{id}/brief.md"), "Title") or id)
+                elif at_ == "out":
+                    done = [r for r in done if r["id"] != id]
+                    notes.append(f"{id}: taken out after its job was closed")
         for rows in (progress, done):
             for i, r in enumerate(rows, 1):
                 r["order"] = i
@@ -539,7 +725,7 @@ def board(path, zone):
         data["rows"] = rest + progress + done
         return {path: json.dumps(data, ensure_ascii=False, indent=indent) + "\n"}
     write(f"the status page's data, {path}", change)
-    print(f"written: {path}")
+    print("\n".join([f"written: {path}", *(f"note: {n}" for n in notes)]))
 
 
 def options(args, flags, values):

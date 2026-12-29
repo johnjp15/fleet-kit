@@ -14,4 +14,4 @@ If git fails, message ⚙️ [setup] Fleet (its id: roster.md) with the error.
 
 Read, each with `git show origin/fleet-state:<file>`: roles/_rules.md, roles/_front.md from "Titles" on, roles/coordinator.md, mode.md, briefs/<job>/job.md. **Nothing else yet:** the rest when a step needs it.
 
-Write your session id on the page's line "Coordinator:" and push. It named another before you: that one is replaced, what it had running is yours; archive it once `get_session` shows nothing unpushed or running. Then go on from the page's "Next:".
+Write your session id on the page's line "Coordinator:" and push. It named another before you: that one is replaced, what it had running is yours; archive it once `get_session` shows nothing unpushed or running. **Then, before anything else, run `.claude/fleet/job status <job>` and set the job's one reminder** (roles/coordinator.md, 4): the one before you took its own along. Then go on from the page's "Next:".

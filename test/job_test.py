@@ -13,6 +13,11 @@ Lands: {lands}
 
 # Brief {id} · P1
 """
+FLEET = """- Modules: starter land-fast phone
+- Repo: a/b · shared branch: `main` · x
+- Must-never-break paths: `core/{a,b}.py`, `db/`
+- Fix rounds: 2
+"""
 STATE = """# State
 Updated: never
 Newest head: x
@@ -42,7 +47,7 @@ class T(unittest.TestCase):
                 " && git remote add origin ../o.git && echo 1 > f && git add f && git commit -qm 0 && git push -q origin main"
                 " && git checkout -q --orphan fleet-state && git rm -rqf . && git commit -q --allow-empty -m s && git push -q origin fleet-state")
         self.sh("git worktree add -q ../s fleet-state 2>/dev/null || (git checkout -q main && git worktree add -q ../s fleet-state)", "a")
-        self.put({"fleet.md": "- Repo: a/b · shared branch: `main` · x\n- Fix rounds: 2\n", "STATE.md": STATE, "results.md": "# Results\n",
+        self.put({"fleet.md": FLEET, "STATE.md": STATE, "results.md": "# Results\n",
                   "briefs/j1/job.md": "# Job j1: Blue things\nCoordinator: C1\nNext: wait\n\n## Log\n"})
 
     def tearDown(self):
@@ -69,15 +74,28 @@ class T(unittest.TestCase):
         self.sh("git fetch -q origin", "s")
         return self.sh(f"git show origin/fleet-state:{f}", "s")
 
-    def change(self, id, reviews="Opus high", lands="after its reviews"):
-        """A brief built, ready, checked, and with a LAND from every review: everything a yes needs."""
-        head = self.sh(f"git checkout -q -B work/{id} origin/main && echo {id} > {id} && git add {id} && git commit -qm {id}"
+    def build(self, id, cmd, start=""):
+        """Work on the branch, then its landing commit: a merge of it into the shared branch."""
+        return self.sh(f"git fetch -q origin && git checkout -q -B work/{id} {start} && {cmd} && git add -A && git commit -q --allow-empty -m {id}"
+                       f" && git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/{id} && git checkout -q -B work/{id}"
                        f" && git push -q origin work/{id} && git rev-parse HEAD", "a")
+
+    def change(self, id, reviews="Opus high", lands="after its reviews", file=None):
+        """A brief built, ready, checked, and with a LAND from every review: everything a yes needs."""
+        file = file or id
+        head = self.build(id, f"mkdir -p $(dirname {file}) && echo {id} > {file}", "origin/main")
         self.put({f"briefs/{id}/brief.md": BRIEF.format(id=id, reviews=reviews, lands=lands)})
         self.put({f"briefs/{id}/result.md": f"READY {head}\nBuilder: B-{id}\n"})
         self.checks(head)
         n = reviews.count("+") + 1
         self.put({f"briefs/{id}/review-1{chr(97 + i) if n > 1 else ''}.md": f"LAND {head}\n" for i in range(n)})
+        return head
+
+    def again(self, id, cmd="echo 2 >> t1"):
+        """The next landing commit, checked and called ready."""
+        head = self.build(id, cmd)
+        self.checks(head)
+        self.put({f"briefs/{id}/result.md": f"READY {head}\nBuilder: B-{id}\n"})
         return head
 
     def checks(self, sha, kind="PASS", names=("full", "smoke")):
@@ -121,9 +139,8 @@ class T(unittest.TestCase):
 
     def test_old_commit(self):
         old = self.change("t1", "Opus + Fable")
-        new = self.sh("echo 2 >> t1 && git commit -qam 2 && git push -q origin work/t1 && git rev-parse HEAD", "a")
-        self.checks(new)
-        self.put({"briefs/t1/result.md": f"READY {new}\n", "briefs/t1/review-1a.md": f"LAND {new}\n"})
+        new = self.again("t1")
+        self.put({"briefs/t1/review-1a.md": f"LAND {new}\n"})
         self.says_no(f"review-1b.md: LAND is for {old[:9]}, not {new[:9]}")
 
     def test_same_tree(self):
@@ -154,7 +171,7 @@ class T(unittest.TestCase):
 
     def test_words_changed(self):
         self.change("t1")
-        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus high", lands="") + "Asked: green after all\n"})
+        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus high", lands="after its reviews") + "Asked: green after all\n"})
         self.says_no("t1/brief.md changed after result.md")
         # Another edit of result.md doesn't cover it up; the line that says it was read does.
         old = self.state("briefs/t1/result.md") + "\n"
@@ -209,6 +226,153 @@ class T(unittest.TestCase):
         code, out = self.job("land-check", "work/t1")
         self.assertEqual(code, 2, out)
         self.assertNotIn("yes", out)
+
+    # ---- what the reviewers saw
+    def test_fix_on_top_of_the_landing_commit(self):
+        self.change("t1")
+        fix = self.sh("echo small >> t1 && git commit -qam fix && git push -q origin work/t1 && git rev-parse HEAD", "a")
+        self.checks(fix)
+        self.put({"briefs/t1/result.md": f"READY {fix}\n", "briefs/t1/review-1.md": f"LAND {fix}\n"})
+        self.says_no("isn't a landing commit")
+        # Made again, the files are the same, but that reviewer still saw only the fix.
+        new = self.build("t1", "true")
+        self.assertEqual(self.sh(f"git rev-parse {fix}^{{tree}}", "a"), self.sh(f"git rev-parse {new}^{{tree}}", "a"))
+        self.checks(new)
+        self.put({"briefs/t1/result.md": f"READY {new}\n"})
+        self.says_no("its reviewer saw only a part")
+        self.put({"briefs/t1/review-1.md": f"LAND {new}\n", "briefs/t1/result.md": f"READY {new}\n\n"})
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {new}\n"))
+
+    def test_fix_on_top_in_a_stack(self):
+        self.change("t1")
+        self.change("t2")
+        fix = self.sh("echo small >> t2 && git commit -qam fix && git push -q origin work/t2 && git rev-parse HEAD", "a")
+        self.put({"briefs/t2/result.md": f"READY {fix}\n", "briefs/t2/review-1.md": f"LAND {fix}\n"})
+        top = self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git merge -q --no-ff --no-edit work/t2"
+                      " && git rev-parse HEAD", "a")
+        self.checks(top)
+        self.says_no(f"work/t2 @ {fix[:9]} isn't a landing commit", top, "work/t1", "work/t2")
+
+    def test_shared_merged_into_the_branch(self):
+        # Two parents too, but the first is the work itself: the diff against it shows the others' changes only.
+        self.change("t1")
+        self.sh("git checkout -q main && echo x > g && git add g && git commit -qm g && git push -q origin main"
+                " && git checkout -q work/t1 && git merge -q --no-edit main && git push -q origin work/t1", "a")
+        head = self.sh("git rev-parse work/t1", "a")
+        self.put({"briefs/t1/result.md": f"READY {head}\n", "briefs/t1/review-1.md": f"LAND {head}\n"})
+        top = self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git rev-parse HEAD", "a")
+        self.checks(top)
+        self.says_no("isn't a landing commit", top, "work/t1")
+
+    def test_check_first(self):
+        # Without land-fast reviewers read the branch against its base: an ordinary commit is fine, and nothing lands at once.
+        self.put({"fleet.md": FLEET.replace(" land-fast", "")})
+        self.change("t1")
+        head = self.sh("echo 2 >> t1 && git commit -qam 2 && git push -q origin work/t1 && git rev-parse HEAD", "a")
+        self.checks(head)
+        self.put({"briefs/t1/result.md": f"READY {head}\n", "briefs/t1/review-1.md": f"LAND {head}\n"})
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {head}\n"))
+        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus", lands="at once"), "briefs/t1/result.md": f"READY {head}\nTerms read: 1\n"})
+        self.says_no("doesn't land at once")
+
+    # ---- two reviews where it must never break
+    def test_must_never_break(self):
+        for id, file in (("t1", "core/b.py"), ("t2", "db/x/y.sql")):
+            self.change(id, file=file)
+            self.says_no(f"touches {file}, which must never break: 2 reviews, and its brief names 1", f"work/{id}")
+        self.change("t3", "Opus + Fable", file="core/a.py")
+        self.assertEqual(self.job("land-check", "work/t3")[0], 0)
+        self.change("t4", file="core/c.py")
+        self.assertEqual(self.job("land-check", "work/t4")[0], 0)
+        self.put({"fleet.md": FLEET + "- Reviews of a must-never-break change: 1\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+        for l in ("", "- Must-never-break paths: <paths | none>\n", "- Must-never-break paths: core\n"):
+            self.put({"fleet.md": FLEET.replace("- Must-never-break paths: `core/{a,b}.py`, `db/`\n", l)})
+            self.says_no("Must-never-break paths", "work/t4")
+        self.put({"fleet.md": FLEET.replace("`core/{a,b}.py`, `db/`", "none")})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+
+    def test_moved_away(self):
+        self.sh("git checkout -q main && mkdir core && seq 50 > core/a.py && git add -A && git commit -qm a && git push -q origin main", "a")
+        self.change("t1")
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+        head = self.again("t1", "git mv core/a.py other.py")
+        self.put({"briefs/t1/review-2.md": f"LAND {head}\n"})
+        self.says_no("touches core/a.py")
+
+    def test_reviewers_line(self):
+        self.change("t1")
+        for l in ("Fable xhigh, Opus xhigh", "Fable xhigh and Opus xhigh", "Fable xhigh & Opus xhigh", "Fable xhigh / Opus xhigh", "Opus xhigh | Fable xhigh",
+                  "Fable xhigh Opus xhigh", "Opus xhigh +", "<model and effort> + <model and effort>", "two Opus xhigh", "Opus xhigh (small)"):
+            self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews=l, lands="after its reviews")})
+            self.says_no("Reviews: " + l)
+
+    def test_lands_line(self):
+        self.change("t1")
+        for l in ("at once | after its reviews", "after its reviews | at once", "at once, please", "", "soon"):
+            self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus", lands=l)})
+            self.says_no('"Lands:"')
+
+    # ---- rounds
+    def test_at_once_in_a_fix_round(self):
+        head = self.change("t1", "Opus + Fable", "at once")
+        self.put({"briefs/t1/review-1a.md": f"FIX {head}\n"})
+        self.says_no("review-1a.md: FIX")
+        new = self.again("t1")
+        code, out = self.job("land-check", "work/t1")
+        self.assertEqual((code, out.splitlines()[-1]), (0, f"yes {new}"), out)
+        self.assertIn("t1/review-2a.md, t1/review-2b.md", out)
+        self.assertIn("round 2: missing, missing", self.job("status", "j1")[1])
+        # Read on another commit than the one that would land.
+        self.put({"briefs/t1/review-2a.md": f"READING {head}\n"})
+        self.says_no(f"review-2a.md: READING is for {head[:9]}")
+
+    def test_old_round_still_read(self):
+        head = self.change("t1", "Opus + Fable")
+        self.put({"briefs/t1/review-1b.md": f"READING {head}\n"})
+        new = self.again("t1")
+        self.put({f"briefs/t1/review-2{x}.md": f"LAND {new}\n" for x in "ab"})
+        self.says_no("t1/review-1b.md: READING, and round 2 was started")
+        self.assertEqual(self.job("last", "briefs/t1")[1], "not the last: end your turn.\n")
+        self.assertIn("waiting for t1/review-1b.md", self.job("status", "j1")[1])
+        self.put({"briefs/t1/review-1b.md": f"FIX {head}\n"})
+        self.says_no("t1/review-1b.md: FIX came after READY")
+        out = self.job("last", "briefs/t1")[1]
+        self.assertIn("message the builder, B-t1", out)
+        self.assertIn("review-1b.md FIX", out)
+        self.assertIn("waiting for t1/review-1b.md", self.job("status", "j1")[1])
+        # Answered: a new commit, and a round that read it.
+        third = self.again("t1", "echo 3 >> t1")
+        self.put({f"briefs/t1/review-3{x}.md": f"LAND {third}\n" for x in "ab"})
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {third}\n"))
+
+    def test_old_round_never_read(self):
+        self.change("t1", "Opus + Fable")
+        self.sh("git rm -q briefs/t1/review-1b.md && git commit -qm x && git push -q origin HEAD:fleet-state", "s")
+        new = self.again("t1")
+        self.put({f"briefs/t1/review-2{x}.md": f"LAND {new}\n" for x in "ab"})
+        self.says_no("t1/review-1b.md: missing, and round 2 was started")
+
+    def test_wrong_commit_is_no_new_round(self):
+        # A reviewer that names another commit than READY: told, not waited for.
+        self.change("t1")
+        self.put({"briefs/t1/review-1.md": f"LAND {'b' * 40}\n"})
+        self.says_no("review-1.md: LAND is for bbbbbbbbb")
+        self.assertIn("message the coordinator", self.job("last", "briefs/t1")[1])
+
+    def test_odd_name(self):
+        head = self.change("t1")
+        self.put({"briefs/t1/review-1-b.md": f"FIX {head}\n"})
+        self.says_no("t1/review-1-b.md: a name that says no round")
+        self.assertIn("waiting for t1/review-1-b.md", self.job("status", "j1")[1])
+
+    def test_one_review_becomes_two(self):
+        head = self.change("t1", file="core/a.py")
+        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus + Fable", lands="after its reviews"),
+                  "briefs/t1/result.md": f"READY {head}\nTerms read: 1\n"})
+        self.says_no("t1/review-1b.md: missing")
+        self.put({"briefs/t1/review-1b.md": f"LAND {head}\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
 
     # ---- the lock
     def test_lock(self):
@@ -311,6 +475,9 @@ class T(unittest.TestCase):
         self.assertIn("j1: waiting for t1/review-1b.md", out)
         self.assertRegex(out, r"quiet 0 min\nlock: free · next: wait")
         self.assertEqual(self.job("status", "nope")[0], 1)
+        for k in ("FIX", "OUT"):
+            self.put({"briefs/t1/review-1b.md": f"{k} {head}\n"})
+            self.assertIn(f"j1: waiting for t1/review-1b.md: {k}", self.job("status", "j1")[1])
 
     def test_last(self):
         head = self.change("t1", "Opus + Fable")
@@ -326,10 +493,32 @@ class T(unittest.TestCase):
         self.assertIn("Mend it", ask())
         self.put({"briefs/t1/review-1a.md": f"LAND {'b' * 40}\n"})
         self.assertIn("they read different commits", ask())
-        self.put({f"briefs/t1/review-3{x}.md": f"FIX {head}\n" for x in "ab"})
-        out = ask()
-        self.assertIn("message the coordinator", out)
-        self.assertIn("its fix rounds are used up", out)
+        self.put({"briefs/t1/review-1a.md": f"LAND {head}\n"})
+        # A round that found nothing (a conflict, a new term) uses up no fix round; the third FIX does.
+        for n in (2, 3, 4):
+            head = self.again("t1", f"echo {n} >> t1")
+            self.assertEqual(ask(), "not the last: end your turn.\n")
+            self.put({f"briefs/t1/review-{n}{x}.md": f"FIX {head}\n" for x in "ab"})
+            self.assertIn("message the builder" if n < 4 else "message the coordinator", ask())
+            self.put({"briefs/t1/result.md": "BUILDING\nBuilder: B-t1\n"})
+            self.assertNotIn("hasn't answered", self.job("status", "j1")[1])
+            self.put({"briefs/t1/result.md": f"READY {head}\nBuilder: B-t1\n"})
+        self.assertIn("its fix rounds are used up", ask())
+
+    def test_last_wakes_the_coordinator_too(self):
+        ask = lambda id: self.job("last", f"briefs/{id}")[1]
+        for id, reviews, file in (("t1", "Opus", "t1"), ("t2", "Opus + Fable", "core/a.py"), ("t3", "Opus", "core/b.py")):
+            head = self.change(id, reviews, "at once", file)
+            self.put({f"briefs/{id}/{'review-1a' if '+' in reviews else 'review-1'}.md": f"FIX {head}\n"})
+            self.assertNotIn("coordinator", ask(id))
+            self.sh(f"git push -q origin work/{id}:main", "a")
+            (self.assertNotIn if id == "t1" else self.assertIn)("and the coordinator, C1, exactly this:", ask(id))
+            self.assertIn(f"message the builder, B-{id}", ask(id))
+        self.assertIn("reads like an OUT", ask("t2"))
+        # Its next round isn't in yet, and what the old FIX was about was answered: nobody is woken twice.
+        head = self.again("t2", "echo 2 >> core/a.py")
+        self.put({f"briefs/t2/review-2{x}.md": f"FIX {head}\n" for x in "ab"})
+        self.assertNotIn("coordinator", ask("t2"))
 
     def test_last_gate(self):
         sha = "c" * 40
@@ -351,6 +540,54 @@ class T(unittest.TestCase):
         self.sh("git push -q origin work/t1:main", "a")
         self.job("board", "b.json")
         self.assertEqual([r["section"] for r in json.loads(self.state("b.json"))["rows"]], ["meta", "next", "done"])
+
+    def rows(self, *args):
+        code, out = self.job("board", "b.json", *args)
+        self.assertEqual(code, 0, out)
+        return [(r["section"], r["id"]) for r in json.loads(self.state("b.json"))["rows"]], out
+
+    def test_board_after_the_close(self):
+        head = self.change("t1", lands="at once")
+        self.put({"briefs/t1/review-1.md": f"READING {head}\n"})
+        self.job("record", "j1", "go")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.rows()[0], [("progress", "t1")])
+        self.put({"briefs/t1/review-1.md": f"LAND {head}\n"})
+        self.job("record", "j1", "in", "--close")
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+        # Taken off the list by hand, it stays off.
+        self.put({"b.json": json.dumps({"rows": []})})
+        self.assertEqual(self.rows()[0], [])
+
+    def test_board_never_run_before_the_close(self):
+        self.change("t1")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.job("record", "j1", "in", "--close")[0], 0)
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+
+    def test_board_bad_brief(self):
+        self.change("t1")
+        self.change("t2")
+        self.put({"briefs/t1/brief.md": "Job: j1\nBranch: work/t1\nTitle: No reviews\n"})
+        self.job("record", "j1", "go")
+        rows, out = self.rows()
+        self.assertIn(("progress", "t2"), rows)
+        self.assertIn("t1: its brief names no reviews", out)
+
+    def test_board_taken_out(self):
+        self.job("record", "j1", "go")
+        self.change("t1")
+        self.change("t2")
+        # Landed as a stack: what's taken out is the merge above the branch.
+        self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git merge -q --no-ff --no-edit work/t2"
+                " && git push -q origin HEAD:main", "a")
+        self.assertEqual(sorted(self.rows()[0]), [("done", "t1"), ("done", "t2")])
+        self.sh("git revert --no-edit -m 1 HEAD^ && git push -q origin HEAD:main", "a")
+        self.assertEqual(self.rows()[0], [("progress", "t1"), ("done", "t2")])
+        self.assertIn("waiting for t1: taken out", self.job("status", "j1")[1])
+        # The revert reverted: it's in again.
+        self.sh("git revert --no-edit HEAD && git push -q origin HEAD:main", "a")
+        self.assertEqual(sorted(self.rows()[0]), [("done", "t1"), ("done", "t2")])
 
 
 if __name__ == "__main__":
