@@ -374,6 +374,100 @@ class T(unittest.TestCase):
         self.put({"briefs/t1/review-1b.md": f"LAND {head}\n"})
         self.assertEqual(self.job("land-check", "work/t1")[0], 0)
 
+    def test_two_reviews_become_one(self):
+        head = self.change("t1", "Opus + Fable")
+        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus", lands="after its reviews"),
+                  "briefs/t1/result.md": f"READY {head}\nBuilder: B-t1\nTerms read: 1\n"})
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {head}\n"))
+        self.put({"briefs/t1/review-1b.md": f"FIX {head}\n"})
+        self.says_no("review-1b.md: FIX")
+
+    # ---- a shallow clone: a cloud chat's session hook fetches 50 commits
+    def busy(self, n):
+        """n more commits on the state branch."""
+        old = self.state("STATE.md") and self.sh("git rev-parse origin/fleet-state", "s")
+        text = "".join(f"commit refs/heads/fleet-state\ncommitter t <t@t> {1900000000 + i} +0000\ndata 1\nx\n" + (f"from {old}\n" if not i else "") + "\n" for i in range(n))
+        (self.d / "many").write_text(text)
+        self.sh("git fast-import --quiet < ../many", "o.git")
+
+    def shallow(self):
+        self.sh(f"rm -rf c && git clone -q --depth=50 --no-single-branch file://{self.d}/o.git c && test -f c/.git/shallow")
+
+    def test_shallow(self):
+        head = self.change("t1")
+        self.put({"briefs/t1/review-1.md": f"FIX {head}\n"})
+        new = self.again("t1")
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.busy(100)
+        self.shallow()
+        self.assertIn("message the coordinator, C1", self.job("last", "briefs/t1", cwd="c")[1])
+        self.shallow()
+        self.assertEqual(self.job("land-check", "work/t1", cwd="c"), (0, f"yes {new}\n"))
+
+    def test_too_shallow(self):
+        head = self.change("t1")
+        self.put({"briefs/t1/review-1.md": f"FIX {head}\n"})
+        new = self.again("t1")
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.busy(1200)
+        self.shallow()
+        code, out = self.job("land-check", "work/t1", cwd="c")
+        self.assertEqual(code, 1, out)
+        self.assertIn("too shallow", out)
+        self.assertNotIn("answered it", out)
+        # The next look reaches further back.
+        self.assertEqual(self.job("land-check", "work/t1", cwd="c"), (0, f"yes {new}\n"))
+        self.shallow()
+        out = self.job("last", "briefs/t1", cwd="c")[1]
+        self.assertIn("message the coordinator, C1", out)
+        self.assertIn("too shallow", out)
+
+    # ---- taken out, and not brought back
+    def test_half_a_change(self):
+        first = self.change("t1", lands="at once")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.put({"briefs/t1/review-1.md": f"OUT {first}\n"})
+        self.sh("git fetch -q && git checkout -q --detach origin/main && git revert --no-edit -m 1 HEAD && git push -q origin HEAD:main", "a")
+        # The builder merges as usual: git leaves the old part out, and the diff shows only the fix.
+        new = self.again("t1", "echo fix > t1-fix")
+        self.assertEqual(self.sh(f"git ls-tree --name-only {new}", "a"), "f\nt1-fix")
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.says_no(f"{first[:9]} was taken out, and isn't back in {new[:9]}: bring it back first")
+        # As it should be: the shared branch merged in, the revert reverted.
+        new = self.again("t1", "git merge -q --no-edit origin/main && git revert --no-edit $(git log --format=%H --grep='This reverts' -1) >&2")
+        self.put({"briefs/t1/review-3.md": f"LAND {new}\n"})
+        self.assertIn("t1\n", self.sh(f"git ls-tree --name-only {new}", "a"))
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {new}\n"))
+
+    def test_half_a_change_long_ago(self):
+        # The take-out lies further back than a cloud chat's clone of the code goes.
+        first = self.change("t1", lands="at once")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.put({"briefs/t1/review-1.md": f"OUT {first}\n"})
+        self.sh("git fetch -q && git checkout -q --detach origin/main && git revert --no-edit -m 1 HEAD && for i in $(seq 60); do git commit -q --allow-empty -m x; done"
+                " && git push -q origin HEAD:main", "a")
+        new = self.again("t1", "echo fix > t1-fix")
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.shallow()
+        code, out = self.job("land-check", "work/t1", cwd="c")
+        self.assertEqual(code, 1, out)
+        self.assertIn("bring it back first", out)
+
+    def test_half_a_change_in_a_stack(self):
+        # The branch doesn't hold the revert itself: only on the stack's top is the old part gone.
+        first = self.change("t1", lands="at once")
+        self.sh("git push -q origin work/t1:main", "a")
+        new = self.again("t1", "echo fix > t1-fix")
+        self.put({"briefs/t1/review-1.md": f"FIX {first}\n"})
+        self.put({"briefs/t1/result.md": f"BUILDING\n"})
+        self.put({"briefs/t1/result.md": f"READY {new}\n"})
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+        top = self.sh("git fetch -q && git checkout -q --detach origin/main && git revert --no-edit -m 1 HEAD >&2 && git push -q origin HEAD:main"
+                      " && git merge -q --no-ff --no-edit work/t1 && git rev-parse HEAD", "a")
+        self.checks(top)
+        self.says_no("bring it back first", top, "work/t1")
+
     # ---- the lock
     def test_lock(self):
         self.assertEqual(self.job("lock", "j1")[0], 0)
@@ -519,6 +613,29 @@ class T(unittest.TestCase):
         head = self.again("t2", "echo 2 >> core/a.py")
         self.put({f"briefs/t2/review-2{x}.md": f"FIX {head}\n" for x in "ab"})
         self.assertNotIn("coordinator", ask("t2"))
+
+    def test_last_can_always_tell_somebody(self):
+        head = self.change("t1", "Opus, Fable", "at once")
+        out = self.job("last", "briefs/t1")[1]
+        self.assertIn("message the coordinator, C1, exactly this:", out)
+        self.assertIn("review-1.md LAND", out)
+        self.assertIn("can't count the reviews", out)
+        self.change("t2", "Opus", "at once")
+        head = self.sh("git push -q origin work/t2:main && git rev-parse work/t2", "a")
+        self.put({"briefs/t2/review-1.md": f"FIX {head}\n", "fleet.md": "- Modules: land-fast\n- Repo: a/b · shared branch: `main` · x\n"})
+        out = self.job("last", "briefs/t2")[1]
+        self.assertIn("message the builder, B-t2", out)
+        self.assertIn("and the coordinator, C1, exactly this:", out)
+        self.assertIn("Must-never-break paths", out)
+
+    def test_status_of_a_closed_job(self):
+        self.assertNotIn("closed", self.job("status", "j1")[1])
+        self.job("record", "j1", "go")
+        out = self.job("status", "j1")[1]
+        self.assertNotIn("closed", out)
+        self.assertRegex(out, r"page quiet \d+ min")
+        self.job("record", "j1", "in", "--close")
+        self.assertIn("j1: closed", self.job("status", "j1")[1])
 
     def test_last_gate(self):
         sha = "c" * 40

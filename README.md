@@ -40,7 +40,7 @@ The core is in every fleet; the rest are modules ([modules.md](modules.md)): set
 | ⚙️ [setup] Watcher | `watcher` | yes | Three looks a day, while a job is open: what's stuck or overdue, agents that work badly, the week's usage; switches modes |
 | ⚙️ [setup] Handoff | `handoff-doc` | rarely | Keeps one file from which another AI agent can carry on when the fleet has to stop |
 | ⚙️ [setup] Setup chats | `holder` | rarely | Starts the other ⚙️ chats, so they sit apart from the topic chats |
-| [setup] Starter | `starter` | no | Starts every coordinator, so no background chat sits under one you talk to |
+| [setup] Starter | `starter` | no | Starts every coordinator, so no background chat sits under one you talk to, and looks every 3 hours whether one died |
 | [worker] Gate, Whole-product check | `slow-checks`, `product-check` | no | One run of the slow checks; one look at the whole product |
 
 Modules without a chat: `land-fast`, `breaking-cases`, `phone`, `visuals`, `kit-updates`, `pull-requests`. `solo` is the small shape: 💬 [main] is the coordinator too.

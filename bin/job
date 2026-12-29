@@ -75,6 +75,14 @@ def who():
 # ---- the state branch
 def fetch():
     git("fetch", "-q", "--no-tags", "origin", f"+refs/heads/{BR}:refs/remotes/origin/{BR}")
+    if cut():  # a clone of the last few commits can't tell what came first; each look reaches further back
+        run("fetch", "-q", "--no-tags", "--deepen=1000", "origin", f"+refs/heads/{BR}:refs/remotes/origin/{BR}")
+
+
+def cut(ref=None):
+    """The commits where this clone's copy of the state branch, or of what's named, breaks off."""
+    f = pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip(), "shallow")
+    return set(f.read_text().split()) & set(git("rev-list", "--max-parents=0", ref or f"origin/{BR}").split()) if f.is_file() else set()
 
 
 def read(path):
@@ -180,12 +188,12 @@ def when(path, *only):
 
 def before(a, b):
     """On the state branch, a's commit came before b's. None: this clone is too shallow to tell."""
-    if not a or not b:
-        return False
-    shallow = pathlib.Path(git("rev-parse", "--git-common-dir").strip(), "shallow")
-    if a[0] == b[0]:
-        return None if shallow.is_file() and a[0] in shallow.read_text().split() else True
-    return run("merge-base", "--is-ancestor", a[0], b[0]).returncode == 0
+    if a and b and a[0] != b[0] and (inside(a[0], b[0]) or inside(b[0], a[0])):
+        return inside(a[0], b[0])
+    ends = cut()
+    if a and b and a[0] == b[0]:
+        return None if a[0] in ends else True
+    return None if ends else False
 
 
 VERDICTS = "LAND|FIX|OUT"
@@ -209,10 +217,13 @@ class Reviews:
         self.n = max(by, default=1)
         self.old = {}
         for r in range(1, self.n):
-            # Without a letter: a round of one, whatever the brief asks for by now.
-            fs = by.get(r, []) if f"review-{r}.md" in by.get(r, []) else self.names(r, max(self.want, 2) if r in by else self.want) + by.get(r, [])
+            # Without a letter: a round of one, whatever the brief asks for by now. Cut to one since: what's there.
+            had = by.get(r, [])
+            fs = had if f"review-{r}.md" in had or had and self.want == 1 else self.names(r, self.want) + had
             self.old |= {f: (r, *look(f)) for f in fs}
         need = self.names(self.n, self.want)
+        if self.want == 1 and by.get(self.n):
+            need = []  # it asked for two then: what's there has its letter
         if self.want > 1 and f"review-{self.n}.md" in by.get(self.n, []):
             need = need[1:]  # the brief asked for one when it was read
         self.now = {f: look(f) for f in sorted({*need, *by.get(self.n, [])})}
@@ -225,14 +236,20 @@ class Reviews:
         return [f"review-{n}{chr(97 + i) if k > 1 else ''}.md" for i in range(k)]
 
     def answered(self, f, kind, sha):
-        """Its builder called a commit ready after this verdict was in (or, at work on the next, had done so)."""
-        return before(when(f"briefs/{self.id}/{f}", "-G", f"^{kind} {sha}"), when(f"briefs/{self.id}/result.md", "-G", f"^READY {self.ready or ''}")) is True
+        """Its builder called a commit ready after this verdict was in (or, at work on the next, had done so). None: can't tell."""
+        return before(when(f"briefs/{self.id}/{f}", "-G", f"^{kind} {sha}"), when(f"briefs/{self.id}/result.md", "-G", f"^READY {self.ready or ''}"))
 
     def unread(self):
         return {f: k or c for f, (_, k, c) in self.old.items() if k in (None, "READING")}
 
     def unanswered(self):
-        return {f: k for f, (_, k, c) in self.old.items() if k in ("FIX", "OUT") and not self.answered(f, k, c)}
+        return {f: k for f, (_, k, c) in self.old.items() if k in ("FIX", "OUT") and self.answered(f, k, c) is False}
+
+    def unsure(self):
+        """Verdicts on another commit than READY's, where this clone is too shallow to tell which came first."""
+        got = {f: v[-2:] for f, v in [*self.old.items(), *self.now.items()]}
+        return [f for f, (k, c) in got.items() if k in ("FIX", "OUT") or k == "LAND" and f in self.now
+                if not (self.ready and same(c, self.ready)) and self.answered(f, k, c) is None]
 
     def fix_rounds(self):
         """The rounds that sent it back and were answered: a round after a conflict or a new term isn't one of them."""
@@ -309,9 +326,11 @@ def touched(sha, base):
     return [f for f in files if any(fnmatch.fnmatchcase(f, p) or f.startswith(p.rstrip("/") + "/") for p in guarded()[0])]
 
 
-def place(sha):
-    """"in" the shared branch, "out": it was in and a revert took it out, or None."""
-    top = remote(shared_branch())
+def place(sha, top=None):
+    """"in" the shared branch (or a commit named), "out": it was in and a revert took it out, or None."""
+    top = top or remote(shared_branch())
+    if tree(sha) and not inside(sha, top) and cut(top):
+        run("fetch", "-q", "--no-tags", "--deepen=1000", "origin", shared_branch())
     if not tree(sha) or not inside(sha, top):
         return None
     merges, by = {sha}, {}
@@ -345,7 +364,9 @@ def review_faults(r, head, at_once, base=None):
             out.append(f)
     for f, why in r.unread().items():
         bad.append(f"{r.id}/{f}: {why}, and round {r.old[f][0] + 1} was started: that round comes in first")
-    late = r.unanswered()
+    late, unsure = r.unanswered(), r.unsure()
+    if unsure:
+        bad.append(f"{r.id}/{', '.join(unsure)}: {SHALLOW} whether READY came after it: ask again, each look reaches further back")
     for f, (_, kind, sha) in r.old.items():
         if kind in ("FIX", "OUT") and head and same(sha, head):
             bad.append(f"{r.id}/{f}: {kind} on this very commit, and nothing changed since")
@@ -391,7 +412,7 @@ def changed_after(id):
         if f in ("brief.md", "approval.md") or re.fullmatch(r"fix-\d+\.md", f):
             ok = before(when(f"briefs/{id}/{f}"), done)
             if ok is None:
-                bad.append(f"{id}/{f}: this clone is too shallow to tell whether it changed after result.md")
+                bad.append(f"{id}/{f}: {SHALLOW} whether it changed after result.md: ask again, each look reaches further back")
             elif not ok:
                 bad.append(f"{id}/{f} changed after result.md: its builder reads it, builds what's new, and brings \"Terms read:\" in result.md up to date")
     return bad
@@ -400,6 +421,9 @@ def changed_after(id):
 def shared_branch():
     m = re.search(r"shared branch: *`?([^\s`·|,]+)", read("fleet.md") or "")
     return m[1] if m else no("fleet.md names no \"shared branch: <name>\"")
+
+
+SHALLOW = "this clone is too shallow to tell"
 
 
 def ready(id, head):
@@ -474,6 +498,13 @@ def land_check(target, held):
         out += [f"{ids[0]}/{f}" for f in open_]
         wanted += names(text, "Checks") or [f"(none named in {ids[0]}'s brief)"]
         jobs.add(line(text, "Job"))
+        # Merged as usual after a take-out, a change comes back without its old part, and nothing in the diff shows it.
+        for old in sorted({v[-1] for v in [*r.now.values(), *r.old.values()] if v[-2]}):
+            was = place(old, head)
+            if not was and cut(head):
+                bad.append(f"{ids[0]}: {SHALLOW} whether {old[:9]} was taken out: ask again, each look reaches further back")
+            elif was == "out":
+                bad.append(f"{ids[0]}: {old[:9]} was taken out, and isn't back in {head[:9]}: bring it back first (the land skill, \"Taking a landed change out\")")
         near += [v[-1] for v in [*r.now.values(), *r.old.values()] if v[-2] == "LAND"]
     for j in jobs:
         wanted += names(read(f"briefs/{j}/job.md"), "Landing checks")
@@ -596,10 +627,21 @@ def status(job):
         waits += [f"{id} {x}" for x in bad]
         cells.append(f"quiet {int(time.time() - max(times)) // 60} min")
         lines.append(" · ".join(cells))
-    print(f"{job}: " + ("no briefs say \"Job: " + job + "\"" if not lines else "waiting for " + "; ".join(waits) if waits else "all in"))
+    row = re.search(rf"(?m)^\| *{re.escape(job)} *\|", read("STATE.md") or "")
+    over = not row and re.search(r"(?m)^- \d{4}-\d\d-\d\dT\S+Z ", p)  # its log has begun, and it has no row any more
+    print(f"{job}: " + ("closed" if over else "no briefs say \"Job: " + job + "\"" if not lines else "waiting for " + "; ".join(waits) if waits else "all in"))
     print("\n".join(lines))
     l = lock_state()
-    print(f"lock: {f'{l[0]} for {l[1]}, {l[2]:.1f} h' if l else 'free'} · next: {line(p, 'Next') or '?'}")
+    print(f"lock: {f'{l[0]} for {l[1]}, {l[2]:.1f} h' if l else 'free'} · next: {line(p, 'Next') or '?'}"
+          f" · page quiet {int(time.time() - when(f'briefs/{job}/job.md')[1]) // 60} min")
+
+
+def boss(job):
+    return line(read(f"briefs/{job}/job.md"), "Coordinator")
+
+
+def tell(whom, address, text, start):
+    print(f"{start} the {whom}, {address or 'whose address is missing (STATE.md, roster.md)'}, exactly this:\n{text}")
 
 
 def last(folder, rest):
@@ -612,7 +654,16 @@ def last(folder, rest):
         what = f"the set on {id[:9]}"
     elif kind == "briefs" and not rest:
         b = read(f"briefs/{id}/brief.md") or no(f"there's no briefs/{id}/brief.md")
-        job, r = line(b, "Job"), Reviews(id)
+        job = line(b, "Job")
+        try:
+            r = Reviews(id)
+        except Stop as e:
+            if e.code != 1:
+                raise
+            files = [f for f in ls(f"briefs/{id}") if re.fullmatch(r"review.*\.md", f, re.I)]
+            text = ", ".join(f"{f} {word(f'briefs/{id}/{f}', VERDICTS + '|READING')[0] or 'unreadable'}" for f in files)
+            tell("coordinator", boss(job), f"reviews of {id}: {text}; {str(e).removeprefix('no: ')}", "message")
+            return
         got, late = r.now, r.unanswered()
         what = f"round {r.n} of {id}"
     else:
@@ -639,17 +690,23 @@ def last(folder, rest):
             to = "builder"
         sent = [seen[f][1] for f in [*got, *late] if seen[f][0] == "FIX"]
         # In already, where nothing may break: whether it stays in isn't the builder's to say.
-        if any(place(c) == "in" for c in sent) and (r.want > 1 or any(touched(c, remote(shared_branch())) for c in sent)):
-            more = "; it's in already, and must never break: if a FIX reads like an OUT, take the change out at once"
-    boss = line(read(f"briefs/{job}/job.md"), "Coordinator")
-    address = line(read(f"briefs/{id}/result.md"), "Builder") if to == "builder" else boss
+        out_now = "if a FIX reads like an OUT, take the change out at once"
+        try:
+            if any(place(c) == "in" for c in sent) and (r.want > 1 or any(touched(c, remote(shared_branch())) for c in sent)):
+                more = f"; it's in already, and must never break: {out_now}"
+        except Stop as e:
+            if e.code != 1:
+                raise
+            more = f"; it may be in already, and whether it must never break can't be told ({str(e).removeprefix('no: ')}): {out_now}"
+    if r and r.unsure():
+        text += f"; {SHALLOW} whether {', '.join(r.unsure())} was answered: job status {job}"
+    address = line(read(f"briefs/{id}/result.md"), "Builder") if to == "builder" else boss(job)
     if not address and to == "builder":
-        to, address = "coordinator", boss
+        to, address = "coordinator", boss(job)
         text += "; result.md names no builder"
-    nobody = "whose address is missing (STATE.md, roster.md)"
-    print(f"the last: message the {to}, {address or nobody}, exactly this:\n{what}: {text}{more if to == 'coordinator' else ''}")
+    tell(to, address, f"{what}: {text}{more if to == 'coordinator' else ''}", "the last: message")
     if more and to == "builder":
-        print(f"and the coordinator, {boss or nobody}, exactly this:\n{what}: {text}{more}")
+        tell("coordinator", boss(job), f"{what}: {text}{more}", "and")
 
 
 def board(path, zone):

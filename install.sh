@@ -9,9 +9,9 @@
 set -euo pipefail
 KIT="$(cd "$(dirname "$0")" && pwd)"
 P="$(cd "${1:?usage: install.sh <project-dir> [module...]}" && pwd)"; shift
+[ -f "$P/.claude/fleet.env" ] && eval "$(grep -E '^[[:space:]]*FLEET_[A-Z_]+=' "$P/.claude/fleet.env" || true)"
+BR="${FLEET_STATE_BRANCH:-fleet-state}"
 if [ $# = 0 ]; then
-  [ -f "$P/.claude/fleet.env" ] && eval "$(grep -E '^[[:space:]]*FLEET_[A-Z_]+=' "$P/.claude/fleet.env" || true)"
-  BR="${FLEET_STATE_BRANCH:-fleet-state}"
   depth=""; [ "$(git -C "$P" rev-parse --is-shallow-repository 2>/dev/null)" = true ] && depth="--depth=50"
   git -C "$P" fetch -q --no-tags $depth origin "+refs/heads/$BR:refs/remotes/origin/$BR" 2>/dev/null \
     || { echo "install.sh: can't fetch '$BR' from origin, so the modules aren't known. Name them, or \"none\"." >&2; exit 1; }
@@ -53,4 +53,9 @@ for event, (cmd, matcher) in want.items():
 json.dump(s, open(path, "w"), indent=2)
 open(path, "a").write("\n")
 PY
+git -C "$P" rev-parse -q --verify "origin/$BR" >/dev/null 2>&1 || git -C "$P" fetch -q --no-tags origin "+refs/heads/$BR:refs/remotes/origin/$BR" 2>/dev/null || true
+fleet="$(git -C "$P" show "origin/$BR:fleet.md" 2>/dev/null || true)"
+if [ -n "$fleet" ] && ! grep -qi 'must-never-break paths:' <<<"$fleet"; then
+  echo "install.sh: WARNING: fleet.md on '$BR' has no line \"- Must-never-break paths: \`<path>\`, \`<folder>/\`\" (or \"none\"). Without it \`job land-check\` says no to everything. A change to one of them needs the reviews that \"- Reviews of a must-never-break change: <n>\" says; without that line, 2." >&2
+fi
 echo "Installed into $P/.claude: skills fleet-*, hooks/fleet, fleet/job, settings.json hooks, fleet.env (set FLEET_FAST_CHECK, if the project has a fast check). Modules: ${*:-none}."
