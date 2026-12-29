@@ -28,7 +28,7 @@ rules() {
   local only="" text
   case "$slug" in
     setup-starter) return ;; # background chats
-    main | topic-* | setup-* | computer) ;;
+    main | topic-* | setup-* | computer | computer-* | mac-* | pc-*) ;;
     "") only="Only if your title starts with 💬 or ⚙️:" ;;
     *) return ;;
   esac

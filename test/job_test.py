@@ -682,6 +682,25 @@ class T(unittest.TestCase):
         self.assertEqual(self.job("record", "j1", "in", "--close")[0], 0)
         self.assertEqual(self.rows()[0], [("done", "t1")])
 
+    def test_board_keeps_rows_without_a_job(self):
+        self.change("t1")
+        self.change("t2")
+        # By hand: one with no brief, two in one row, one whose brief is in no job, and one that's done.
+        mine = [{"section": "progress", "id": i, "order": n, "note": "by hand"} for n, i in enumerate(("x1", "x2, x3", "x4"), 1)]
+        self.put({"briefs/x4/brief.md": "Branch: work/x4\nTitle: Old form\n",
+                  "b.json": json.dumps({"rows": [*mine, {"section": "progress", "id": "t1", "title": "old"}, {"section": "done", "id": "x5"}]})})
+        self.job("record", "j1", "go")
+        ids = ["t1", "t2", "x1", "x2, x3", "x4"]
+        for _ in range(2):  # a second run changes nothing
+            self.assertEqual(self.rows()[0], [("progress", i) for i in ids] + [("done", "x5")])
+        rows = json.loads(self.state("b.json"))["rows"]
+        self.assertEqual([r["order"] for r in rows], [1, 2, 3, 4, 5, 1])
+        self.assertEqual([r.get("note") for r in rows[2:5]], ["by hand"] * 3)
+        # A row the script wrote goes with its job; those by hand stay, with no job open at all too.
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "stopped", "--close")
+        self.assertEqual(self.rows()[0], [("progress", i) for i in ids[2:]] + [("done", "t1"), ("done", "x5")])
+
     def test_board_bad_brief(self):
         self.change("t1")
         self.change("t2")

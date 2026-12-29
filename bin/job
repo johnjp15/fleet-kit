@@ -710,7 +710,7 @@ def last(folder, rest):
 
 
 def board(path, zone):
-    """Replaces the rows of section "progress", adds what's landed to "done", sets the time; leaves the rest alone."""
+    """Writes the rows of section "progress" whose brief names a job, adds what's landed to "done", sets the time; leaves the rest alone."""
     now = NOW()
     if zone:
         import zoneinfo
@@ -767,6 +767,8 @@ def board(path, zone):
                 elif at_ == "out":
                     done = [r for r in done if r["id"] != id]
                     notes.append(f"{id}: taken out after its job was closed")
+        # A row put there by hand, whose id has no brief or one that names no job, isn't this script's: it stays, after the jobs'.
+        progress += [r for r in data["rows"] if r.get("section") == "progress" and not line(read(f"briefs/{r['id']}/brief.md"), "Job")]
         for rows in (progress, done):
             for i, r in enumerate(rows, 1):
                 r["order"] = i
