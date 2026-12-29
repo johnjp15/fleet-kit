@@ -15,9 +15,9 @@ Why it exists: the app nests a chat under the chat that started it, at most 8 le
 - A start that's refused: tell the sender at once, with the words of the refusal. You'll be asked again.
 
 **2. Look whether it still lives.** "look at <job>" fires: `.claude/fleet/job status <job>` in the project's checkout, nothing else.
-- `closed`: `delete_trigger`, and end your turn.
+- `closed`: `delete_trigger` (refused: `update_trigger` with `enabled: false`), and end your turn.
 - Something moved in these 3 hours (a brief's or the page's "quiet" is under 180 minutes), or `next:` waits for a person or a time that hasn't come: end your turn.
-- Else, with work due: 💬 [main], once until something moves again: "job <job>: nothing moved for <hours> h; <the first line of the status>".
+- Else, with work due: 💬 [main], at every look while nothing moves: "job <job>: nothing moved for <hours> h; <the first line of the status>".
 
 ## You don't
 Start any other chat, judge or nudge, read other files, archive, interrupt, or write to the state branch. Any other request: tell ⚙️ [setup] Fleet, and do nothing.
