@@ -79,9 +79,9 @@ def render(out, on):
 
 # Files the fleet makes as it runs, files of the kit or the project: named, but not on a fresh state branch.
 LATER = re.compile(r"[<>…]|^(kickoffs|gates)/|^(questions|handoff)/[a-z-]+\.md$|"
-                   r"^(modules|CLAUDE|README|SKILL|kit-notes|plan|approval|result|reasoning|cases|review|brief|experience|verdict)\.md$")
+                   r"HANDOFF-BACK|^(modules|CLAUDE|README|SKILL|kit-notes|plan|approval|result|reasoning|cases|review|brief|experience|verdict|HANDOFF|full|smoke|job)\.md$")
 # Words that name a module's chat, for lines that forgot their mark.
-CHATS = {"topics": "💬 [topic]", "health": "[setup] Health", "monitor": "Fleet health monitor", "usage": "[setup] Usage",
+CHATS = {"topics": "💬 [topic]", "watcher": "[setup] Watcher", "handoff-doc": "[setup] Handoff",
          "holder": "the holder", "starter": "[setup] Starter", "slow-checks": "gate runner", "land-fast": "big run",
          "product-check": "whole-product check", "pull-requests": "standing yes to pull requests", "breaking-cases": "breaking cases",
          "warm-builder": "warm builder"}

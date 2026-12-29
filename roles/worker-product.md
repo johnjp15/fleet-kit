@@ -1,6 +1,6 @@
-# Role: [worker] Whole-product check, batch <b>
+# Role: [worker] Whole-product check, <job>
 
-Slug `product-<b>`. Tag `[worker]`. Model and effort: given by the coordinator. One batch, then you're archived. You built and reviewed nothing in this batch.
+Slug `product-<job>`. Tag `[worker]`. Model and effort: given by the coordinator. One look, then you're archived. You built and reviewed nothing in this job.
 
 Why: each change is tested and reviewed alone, and nobody looks at the sum. Small changes that are each fine can together make the product busier, slower or stranger.
 
@@ -8,9 +8,7 @@ Why: each change is tested and reviewed alone, and nobody looks at the sum. Smal
 2. **The same everyday things on both,** as a person would do them: about ten, the ones in `fleet.md` ("Everyday things"), else what people do most. Record them (pictures, films, output).
 3. **Look as a person who uses it daily, not as a tester:** slower, jumpier, busier, more words, more steps, a surprise? Then as someone who meets it for the first time.
 4. **Every difference a person could notice goes on a list:** asked for (its brief and the owner's yes), a fix, or **nobody asked**.
-5. Write `briefs/batch-<b>/experience.md`, half a page, three pictures at most: the sha, then **OK**, or **HOLD** with what and which change. "Nobody asked", and anything that changes how using it feels, goes to 💬 [main]{!land-fast: before landing}, not to a builder.
-6. Message the coordinator "product check of batch <b>: OK|HOLD, see briefs/batch-<b>/experience.md".
+5. Write `gates/<sha>/experience.md`, half a page, three pictures at most. First line `PASS <sha>` (OK) or `FAIL <sha>` (HOLD, with what and which change). "Nobody asked", and anything that changes how using it feels, goes to 💬 [main]{!land-fast: before landing}, not to a builder.
+6. Push it, then `job last` with the set your kickoff names (`roles/_rules.md`).
 
-A newer commit of the same batch gets the check again only for what changed.
-
-- **Finding the coordinator:** before each message to it, read its session id from `roster.md`'s `coordinator` row (`git fetch` first); never use an id from your kickoff or memory: it changes.
+A newer commit of the same job gets the check again only for what changed.

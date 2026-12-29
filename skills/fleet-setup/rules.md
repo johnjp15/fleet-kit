@@ -5,9 +5,9 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 
 | If | Then |
 |---|---|
-| **A small project:** one person, a few changes a day | `solo`, and usually nothing else but `phone`: recommend "A small part, no reports" in 2 and "No" in 13. `health` if work should run for hours unattended. |
-| Several areas of work | `topics`, `health`, `starter`; `holder` with two ⚙️ chats or more |
-| A weekly limit that this project can reach | `usage` (needs `health`) |
+| **A small project:** one person, a few changes a day | `solo`, and usually nothing else but `phone`: recommend "A small part, no reports" in 2 and "No" in 13. `watcher` if work should run for hours unattended. |
+| Several areas of work | `topics`, `watcher`, `starter`; `holder` with two ⚙️ chats or more |
+| A weekly limit that this project can reach | `watcher`; `handoff-doc` on a yes to 16 |
 | All quick checks together take over about 15 minutes, or a check needs machines of its own | `slow-checks`: the quick ones stay "full", the rest become "slow" |
 | Must-never-break areas, and changes to them every week | `breaking-cases` |
 | Yes to 24 | `warm-builder` |
@@ -18,7 +18,7 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 | If | Then |
 |---|---|
 | Quality first | `fleet.md`'s "Quality first": yes; front ends at Opus high or more; builders Opus xhigh in Normal; with `slow-checks`, those also on every behavior change's reviewed head (Check first). |
-| Speed first | More workers at once; "Quality first": no. Never fewer reviews. |
+| Speed first | More workers at once, never more than the owner's answer to 6 allows; "Quality first": no. Never fewer reviews. |
 | Usage first | Start in Careful; reviews kept; slow checks on a branch only for must-never-break changes. |
 | Slow checks that can be split | Shares on separate machines, on the cheapest model. |
 | Land fast | **Only once a fast, a full and a smoke check exist.** "Full" holds every unit and integration test; "Smoke" shows in about a minute that the product opens and does its main thing (the full check may stand in for it where it shows that and takes under about 5 minutes). One is missing: start with Check first, make building it an early brief, and offer Land fast again when it's there. The project's own rules ask for more before a landing: changing them is a brief with the owner's yes. |
@@ -38,4 +38,5 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 - The quality floor: a fresh reviewer and the gate for every change; claims of green need the gate's output.
 - A project's answers go to its own state branch only, never into the kit.
 - One top-level chat, 💬 [main]; at most 8 levels of chats.
-- Facts on the state branch, messages as nudges, the roster for addresses.
+- Facts on the state branch, messages as nudges, the roster and the jobs' pages for addresses.
+- Levels are counted down to a reviewer (the last one a builder starts) before "Go".

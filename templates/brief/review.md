@@ -1,9 +1,10 @@
+LAND | FIX{land-fast: | OUT} <full sha of the commit you read>
+
 # Review <n> of <id>
 
-Written by the reviewer (a fresh chat each round).
+(First line: one word and the full sha, nothing else on it; `READING <sha>` until you're done.)
 
-Reviewed: <branch> @ <full sha> (against <base sha>)
-Verdict: LAND | FIX{land-fast: | OUT}
+Against: <base sha>
 
 ## Findings (must-fix first)
 1. <must-fix, small | must-fix, not small | later> — <file:line> — <what's wrong> — <the input or case that breaks it> — <suggested fix>

@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""job: a fleet coordinator's routine, without the reading. It looks, writes notes, and says yes or no.
+
+  job status <job>                      a line per brief: branch, result, reviews, checks, what's missing, how long quiet
+  job last briefs/<id>                  a reviewer, its file pushed: am I the last of the round, and who is told what
+  job last gates/<sha> <job> <name>...  a runner, the same, for the set <name>...
+  job lock <job>                        take the one place from which work lands
+  job land-check <branch>               may this branch's head land? yes <sha>, or no with every reason
+  job land-check <commit> <branch>...   the same for a stack: a commit made only of merges of these branches
+  job record <job> "<line>" [--step "<step>"] [--set "<Key>: <value>"]... [--result "<row>"] [--close] [--unlock]
+                                        a line in the job's page, its row in STATE.md, and what else is named
+  job unlock <job>
+  job board <file> [<time zone>]        the status page's data file (JSON), from STATE.md and the briefs
+  lock and unlock of another's lock: --override "<who allowed it, and why>", once it is 3 hours old, never before
+
+Run it in any checkout or worktree of the project. It reads the state branch as it is on origin now, and writes only
+there: an ordinary commit and push, made again on the newest state when another chat was first, 4 tries. It never
+pushes another branch, merges, releases, or deletes. Who writes: FLEET_CHAT, else the first line of ~/.fleet-chat.
+Exit 0: yes, or done. 1: no. 2: couldn't look or couldn't write, which is never a yes.
+"""
+import datetime, json, os, pathlib, random, re, subprocess, sys, tempfile, time
+
+TRIES, STALE_HOURS, LOCK = 4, 3, "landing.lock"
+SHA = r"[0-9a-f]{40}"
+NOW = lambda: datetime.datetime.now(datetime.timezone.utc)
+STAMP = "%Y-%m-%dT%H:%MZ"
+
+
+class Stop(Exception):
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
+
+
+def no(text):
+    raise Stop(1, "no: " + text)
+
+
+def lost(text):
+    raise Stop(2, text)
+
+
+def run(*args, cwd=None):
+    try:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace", timeout=120,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "", "timed out")
+
+
+def git(*args, cwd=None):
+    r = run(*args, cwd=cwd)
+    if r.returncode:
+        lost(f"git {args[0]} failed: {r.stderr.strip()[-300:]}")
+    return r.stdout
+
+
+def setting(name, default):
+    if os.environ.get(name):
+        return os.environ[name]
+    env = pathlib.Path(git("rev-parse", "--show-toplevel").strip(), ".claude/fleet.env")
+    m = re.search(rf"(?m)^\s*{name}=[\"']?([^\"'\s#]+)", env.read_text()) if env.is_file() else None
+    return m[1] if m else default
+
+
+def who():
+    f = pathlib.Path.home() / ".fleet-chat"
+    name = os.environ.get("FLEET_CHAT") or (f.read_text() if f.is_file() else "")
+    return re.sub(r"[^\w-]", "", name.split("\n")[0]) or lost("who is writing? set FLEET_CHAT, or put your slug in ~/.fleet-chat")
+
+
+# ---- the state branch
+def fetch():
+    git("fetch", "-q", "--no-tags", "origin", f"+refs/heads/{BR}:refs/remotes/origin/{BR}")
+
+
+def read(path):
+    r = run("show", f"origin/{BR}:{path}")
+    return r.stdout if r.returncode == 0 else None
+
+
+def ls(folder):
+    out = git("ls-tree", "--name-only", f"origin/{BR}", folder.rstrip("/") + "/")
+    return [l.rsplit("/", 1)[-1] for l in out.splitlines()]
+
+
+def first(path):
+    """The first line of a file as it stands, or None when there's no file."""
+    t = read(path)
+    return None if t is None else (t.lstrip("\ufeff").splitlines() or [""])[0].strip()
+
+
+def word(path, kinds):
+    """(kind, commit) from a first line that is exactly "<KIND> <full commit>"; (None, why) for anything else."""
+    l = first(path)
+    m = re.fullmatch(rf"({kinds}) ({SHA})", l or "")
+    return (m[1], m[2]) if m else (None, "missing" if l is None else f"first line unreadable: \"{l[:50]}\"")
+
+
+def write(message, change):
+    """change() reads the state as it is and returns {path: text}; run again when another chat pushed first."""
+    err = ""
+    for n in range(TRIES):
+        if n:
+            time.sleep(random.uniform(0.3, 1.5) * n)
+        fetch()
+        files = change()
+        if not files:
+            return
+        ident = [] if run("config", "user.email").stdout.strip() else ["-c", "user.name=fleet", "-c", "user.email=fleet@localhost"]
+        with tempfile.TemporaryDirectory() as d:
+            wt = d + "/wt"
+            try:
+                git("worktree", "add", "-q", "--detach", "--no-checkout", wt, f"origin/{BR}")
+                git("read-tree", "HEAD", cwd=wt)
+                for path, text in files.items():
+                    f = pathlib.Path(wt, path)
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_text(text)
+                    git("add", "-f", "--", path, cwd=wt)
+                if run("diff", "--cached", "--quiet", cwd=wt).returncode == 0:
+                    return
+                git(*ident, "commit", "-q", "-m", f"fleet: {message} ({who()})", cwd=wt)
+                mine = git("rev-parse", "HEAD", cwd=wt).strip()
+                r = run("push", "-q", "origin", f"{mine}:refs/heads/{BR}")
+            finally:
+                run("worktree", "remove", "--force", wt)
+        if r.returncode == 0:
+            return
+        err = r.stderr.strip()[-300:]
+        # An answer that got lost on the way: the push may be in all the same.
+        if run("fetch", "-q", "--no-tags", "origin", f"+refs/heads/{BR}:refs/remotes/origin/{BR}").returncode == 0 \
+                and run("merge-base", "--is-ancestor", mine, f"origin/{BR}").returncode == 0:
+            return
+    lost(f"NOT written, {TRIES} tries: {err}")
+
+
+# ---- jobs and briefs
+def line(text, key):
+    m = re.search(rf"(?mi)^{key}:[ \t]*(.+?)[ \t]*$", text or "")
+    return m[1].strip("` ") if m else None
+
+
+def page(job):
+    if not re.fullmatch(r"[\w.-]+", job):
+        no(f"'{job}' isn't a job's name")
+    return read(f"briefs/{job}/job.md") or no(f"there's no briefs/{job}/job.md")
+
+
+def briefs(key, value):
+    """The ids of the briefs whose line "<key>: " is exactly this value."""
+    r = run("grep", "-l", "-i", "-F", "-e", f"{key}: ", f"origin/{BR}", "--", "briefs/*/brief.md")
+    if r.returncode > 1:
+        lost(f"can't search the briefs: {r.stderr.strip()[-200:]}")
+    ids = [l.split("/")[-2] for l in r.stdout.splitlines()]
+    return sorted(i for i in ids if i != "_template" and line(read(f"briefs/{i}/brief.md"), key) == value)
+
+
+def rounds(id):
+    """The newest review round's number, the files it must have, and all review files."""
+    b = read(f"briefs/{id}/brief.md")
+    want = [w for w in (line(b, "Reviews") or "").split("+") if w.strip()]
+    if not want or want[0].strip().lower() in ("none", "-") or "<" in want[0]:
+        no(f"{id}: its brief names no reviews (\"Reviews: <model and effort> + <…>\")")
+    found = [f for f in ls(f"briefs/{id}") if re.fullmatch(r"review-\d+[a-z]?\.md", f)]
+    n = max([int(re.search(r"\d+", f)[0]) for f in found], default=1)
+    return n, [f"review-{n}{chr(97 + i) if len(want) > 1 else ''}.md" for i in range(len(want))], found
+
+
+def names(text, key):
+    return [c.strip("` ") for c in (line(text, key) or "").split(",") if c.strip("` ")]
+
+
+def tree(sha):
+    for again in (0, 1):
+        r = run("rev-parse", "-q", "--verify", f"{sha}^{{tree}}")
+        if r.returncode == 0:
+            return r.stdout.strip()
+        if not again:
+            run("fetch", "-q", "--no-tags", "origin", sha)
+
+
+def same(a, b):
+    return a == b or (tree(a) is not None and tree(a) == tree(b))
+
+
+def remote(branch):
+    out = git("ls-remote", "origin", f"refs/heads/{branch}").split()
+    if not out:
+        no(f"no branch '{branch}' on origin")
+    if tree(out[0]) is None:
+        lost(f"can't fetch {branch} @ {out[0]}")
+    return out[0]
+
+
+def review_faults(id, head, at_once):
+    n, need, found = rounds(id)
+    bad, out = [], []
+    for f in sorted(set(need) | {x for x in found if re.search(r"\d+", x)[0] == str(n)}):
+        kind, sha = word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")
+        if at_once and (sha == "missing" or kind == "READING"):
+            out.append(f)
+        elif kind is None:
+            bad.append(f"{id}/{f}: {sha}")
+        elif kind != "LAND":
+            bad.append(f"{id}/{f}: {kind}")
+        elif not same(sha, head):
+            bad.append(f"{id}/{f}: LAND is for {sha[:9]}, not {head[:9]}")
+    for f in found:
+        kind, sha = word(f"briefs/{id}/{f}", "FIX|OUT")
+        if kind and re.search(r"\d+", f)[0] != str(n) and same(sha, head):
+            bad.append(f"{id}/{f}: {kind} on this very commit, and nothing changed since")
+    return bad, out
+
+
+def check_faults(wanted, head, near):
+    """A check counts from gates/<commit>/ of the head, or of a commit with the same files."""
+    dirs = [d for d in ls("gates") if re.fullmatch(SHA, d)]
+    mine = tree(head)
+    here = [d for d in dirs if d == head or (d in near and same(d, head))
+            or run("rev-parse", "-q", "--verify", f"{d}^{{tree}}").stdout.strip() == mine]
+    bad = []
+    for c in wanted:
+        seen = []
+        for d in here:
+            if read(f"gates/{d}/{c}.md") is not None:
+                got = word(f"gates/{d}/{c}.md", "PASS|FAIL|CUT|RUNNING")
+                # A red the coordinator judged and accepted in writing, by the project's rule.
+                yes = word(f"gates/{d}/{c}-accepted.md", "ACCEPTED") if got[0] == "FAIL" else (None, "")
+                seen.append(("PASS", yes[1]) if yes[0] else got)
+        if not seen:
+            bad.append(f"check {c}: no result for {head[:9]}")
+        for kind, sha in seen:
+            if kind is None:
+                bad.append(f"check {c}: {sha}")
+            elif kind != "PASS":
+                bad.append(f"check {c}: {kind}")
+            elif not same(sha, head):
+                bad.append(f"check {c}: its result is for {sha[:9]}")
+    return bad
+
+
+def changed_after(id):
+    """Files whose words may have changed since the builder said ready."""
+    def when(f, *only):
+        c = run("log", "-1", "--format=%H %ct", *only, f"origin/{BR}", "--", f"briefs/{id}/{f}").stdout.split()
+        return (c[0], int(c[1])) if c else None
+    shallow = pathlib.Path(git("rev-parse", "--git-common-dir").strip(), "shallow")
+    edge = shallow.read_text().split() if shallow.is_file() else []
+    # Not any edit of result.md (the reviewers' ids come later): only of the lines that say the builder read the terms.
+    done, bad = when("result.md", "-G", "^(READY|Terms read)"), []
+    if not done:
+        return [f"{id}/result.md: missing"]
+    for f in ls(f"briefs/{id}"):
+        if f in ("brief.md", "approval.md") or re.fullmatch(r"fix-\d+\.md", f):
+            t = when(f)
+            if t[0] == done[0] and t[0] in edge:
+                bad.append(f"{id}/{f}: this clone is too shallow to tell whether it changed after result.md")
+            elif t[0] != done[0] and run("merge-base", "--is-ancestor", done[0], t[0]).returncode == 0:
+                bad.append(f"{id}/{f} changed after result.md: its builder reads it, builds what's new, and brings \"Terms read:\" in result.md up to date")
+    return bad
+
+
+def landed(id):
+    """The commit its builder called ready is in the shared branch."""
+    kind, sha = word(f"briefs/{id}/result.md", "READY")
+    return bool(kind and tree(sha)) and run("merge-base", "--is-ancestor", sha, remote(shared_branch())).returncode == 0
+
+
+def shared_branch():
+    m = re.search(r"shared branch: *`?([^\s`·|,]+)", read("fleet.md") or "")
+    return m[1] if m else no("fleet.md names no \"shared branch: <name>\"")
+
+
+def ready(id, head):
+    kind, sha = word(f"briefs/{id}/result.md", "READY")
+    return [] if kind and same(sha, head) else [f"{id}/result.md: " + (f"READY is for {sha[:9]}, not {head[:9]}" if kind else sha)]
+
+
+def lock_state():
+    l = first(LOCK)
+    if l in (None, "free"):
+        return None
+    m = re.fullmatch(r"HELD (\S+) (\S+) (\S+)", l)
+    try:
+        age = NOW() - datetime.datetime.strptime(m[3], STAMP).replace(tzinfo=datetime.timezone.utc)
+        return m[1], m[2], age.total_seconds() / 3600
+    except (TypeError, ValueError):
+        no(f"{LOCK} is unreadable: \"{l[:60]}\"")
+
+
+def land_check(target, held):
+    fetch()
+    shared = shared_branch()
+    base = remote(shared)
+    if held:
+        if not re.fullmatch(SHA, target) or tree(target) is None:
+            no("a stack is named by its full commit, and that commit is here")
+        head, parts = target, {b: remote(b) for b in held}
+    else:
+        if target == shared:
+            no("that is the shared branch itself")
+        head = remote(target)
+        parts = {target: head}
+    bad, out, wanted, near, jobs = [], [], [], [], set()
+    if head == base:
+        bad.append("it's in already")
+    elif base not in git("rev-list", "--first-parent", head).split():
+        bad.append(f"{shared} ({base[:9]}) isn't on its first-parent line: the shared branch has moved, or was merged the wrong way round")
+    elif held:
+        merged = set()
+        for c in git("rev-list", "--first-parent", f"{base}..{head}").split():
+            p = git("show", "-s", "--format=%P", c).split()
+            r = run("merge-tree", "--write-tree", *p) if len(p) == 2 else None
+            if not r or p[1] not in parts.values():
+                bad.append(f"{c[:9]} isn't a merge of one of the branches named")
+            elif r.returncode or r.stdout.split()[0] != tree(c):
+                bad.append(f"{c[:9]} isn't the plain merge of its two sides")
+            else:
+                merged.add(p[1])
+        bad += [f"{b} @ {s[:9]} isn't in it" for b, s in parts.items() if s not in merged]
+    for b, sha in parts.items():
+        ids = briefs("Branch", b)
+        if len(ids) != 1:
+            bad.append(f"{len(ids)} briefs say \"Branch: {b}\", not one")
+            continue
+        text = read(f"briefs/{ids[0]}/brief.md")
+        faults, open_ = review_faults(ids[0], sha, (line(text, "Lands") or "").lower().startswith("at once"))
+        bad += ready(ids[0], sha) + faults + changed_after(ids[0])
+        out += [f"{ids[0]}/{f}" for f in open_]
+        wanted += names(text, "Checks") or [f"(none named in {ids[0]}'s brief)"]
+        jobs.add(line(text, "Job"))
+        near += [w[1] for f in rounds(ids[0])[2] if (w := word(f"briefs/{ids[0]}/{f}", "LAND"))[0]]
+    for j in jobs:
+        wanted += names(read(f"briefs/{j}/job.md"), "Landing checks")
+    bad += check_faults(list(dict.fromkeys(wanted)), head, near)
+    held_by = lock_state()
+    if held_by and held_by[0] != who():
+        bad.append(f"the lock is {held_by[0]}'s ({held_by[1]}), {held_by[2]:.1f} h old")
+    if bad:
+        no("\n  ".join(["don't land " + head[:9], *bad]))
+    if out:
+        print("not in yet, by the brief's own \"Lands: at once\": " + ", ".join(out))
+    print("yes " + head)
+
+
+def lock(job, take, override):
+    me = who()
+    said = []
+
+    def change():
+        said.clear()
+        if take:
+            page(job)
+        now = lock_state()
+        if now and now[0] != me:
+            if not override:
+                no(f"{now[0]} has the lock for {now[1]}, {now[2]:.1f} h old"
+                   + (f". Over {STALE_HOURS} h: a person or a coordinator may --override it, after a look at that chat" if now[2] >= STALE_HOURS else ""))
+            if now[2] < STALE_HOURS:
+                no(f"{now[0]}'s lock is {now[2]:.1f} h old; before {STALE_HOURS} h nobody overrides it")
+            said.append(f"was {now[0]}'s for {now[1]}; override: {flat(override)}")
+        if now and now[0] == me and take:
+            return {}
+        if not now and not take:
+            return {}
+        return {LOCK: "\n".join([f"HELD {me} {job} {NOW():{STAMP}}" if take else "free", *said]) + "\n"}
+    write(f"{'lock' if take else 'unlock'} for {job}", change)
+    # Two at once: only what's on origin says who has it.
+    fetch()
+    now = lock_state()
+    if take and (not now or now[0] != me):
+        no("another chat was first")
+    print(f"yes: {'yours' if take else 'free'}")
+
+
+def flat(s):
+    return re.sub(r"\s+", " ", s).replace("|", "/").strip()
+
+
+def record(job, text, step, sets, result, close, unlock):
+    me = who()
+
+    def change():
+        p = page(job)
+        files = {f"briefs/{job}/job.md": p.rstrip("\n") + f"\n- {NOW():{STAMP}} {flat(text)}\n"}
+        s = read("STATE.md") or no("there's no STATE.md")
+        m = re.search(r"(?m)^## Jobs\n(?:(?!## |\|).*\n)*\|.*\n\|[-| :]+\|\n", s) or no("STATE.md has no \"## Jobs\" table")
+        end = re.compile(r"(?:\|.*\n?)*").match(s, m.end()).end()
+        rows = [r for r in s[m.end():end].splitlines() if r.strip()]
+        title = flat(re.sub(r"^# (Job )?[^:\n]*: ?", "", p.splitlines()[0]))
+        old = next((r for r in rows if r.split("|")[1].strip() == job), None)
+        now = flat(step) if step else (old.split("|")[3].strip() if old else "started")
+        row = f"| {job} | {title} | {now} | {NOW():{STAMP}} |"
+        rows = [row if r is old else r for r in rows] if old else rows + [row]
+        if close:
+            rows.remove(row)
+        s = s[:m.end()] + "".join(r + "\n" for r in rows) + s[end:]
+        if close:
+            if "\n## Landed recently\n" not in s:
+                no("STATE.md has no \"## Landed recently\"")
+            a, b = s.split("\n## Landed recently\n", 1)
+            part, *rest = re.split(r"(?m)^(?=## )", b, maxsplit=1)
+            old_ones = [l for l in part.splitlines() if l.strip("- ")][:9]
+            s = a + "\n## Landed recently\n" + "\n".join([f"- {NOW():%Y-%m-%d} **{job}**, {title}: {flat(text)}", *old_ones]) + "\n\n" + "".join(rest)
+        for kv in [*sets, f"Updated: {NOW():{STAMP}} by {me}"]:
+            key, _, value = flat(kv).partition(": ")
+            s, n = re.subn(rf"(?m)^{re.escape(key)}:.*$", lambda _: f"{key}: {value}", s)
+            if n != 1:
+                no(f"STATE.md has {n} lines \"{key}:\", not one")
+        files["STATE.md"] = s
+        if result:
+            files["results.md"] = (read("results.md") or no("there's no results.md")).rstrip("\n") + "\n" + re.sub(r"\s+", " ", result) + "\n"
+        if unlock:
+            now_ = lock_state()
+            if now_ and now_[0] != me:
+                no(f"the lock is {now_[0]}'s, not yours")
+            files[LOCK] = "free\n"
+        return files
+    write(f"{job}, {flat(text)[:60]}", change)
+    print("recorded")
+
+
+def status(job):
+    fetch()
+    p, waits, lines = page(job), [], []
+    for id in briefs("Job", job):
+        b = read(f"briefs/{id}/brief.md")
+        branch = line(b, "Branch") or "no \"Branch:\" line"
+        out = run("ls-remote", "origin", f"refs/heads/{branch}").stdout.split()
+        head = out[0] if out else ""
+        times = [int(run("log", "-1", "--format=%ct", f"origin/{BR}", "--", f"briefs/{id}").stdout.strip() or 0)]
+        if head and tree(head):
+            times.append(int(git("show", "-s", "--format=%ct", head)))
+        res = first(f"briefs/{id}/result.md") or "no result.md"
+        cells = [f"{id} {branch}@{head[:9] or 'not on origin'}", re.sub(rf"({SHA})", lambda m: m[1][:9], res[:60])]
+        try:
+            n, need, _ = rounds(id)
+            got = []
+            for f in need:
+                kind, sha = word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")
+                got.append(f"{kind} {sha[:9]}" if kind else sha)
+                if kind in (None, "READING"):
+                    waits.append(f"{id}/{f}")
+            cells.append(f"round {n}: " + ", ".join(got))
+        except Stop as e:
+            cells.append(str(e))
+            waits.append(f"{id}'s brief")
+        if not word(f"briefs/{id}/result.md", "READY")[0]:
+            waits.append(f"{id}/result.md")
+        bad = check_faults(names(b, "Checks"), head, []) if head else []
+        cells.append("checks: " + ("; ".join(bad) if bad else "pass" if head else "-"))
+        waits += [f"{id} {x}" for x in bad]
+        cells.append(f"quiet {int(time.time() - max(times)) // 60} min")
+        lines.append(" · ".join(cells))
+    print(f"{job}: " + ("no briefs say \"Job: " + job + "\"" if not lines else "waiting for " + "; ".join(waits) if waits else "all in"))
+    print("\n".join(lines))
+    l = lock_state()
+    print(f"lock: {f'{l[0]} for {l[1]}, {l[2]:.1f} h' if l else 'free'} · next: {line(p, 'Next') or '?'}")
+
+
+def last(folder, rest):
+    fetch()
+    kind, _, id = folder.strip("/").partition("/")
+    if kind == "gates" and len(rest) > 1:
+        job, need = rest[0], rest[1:]
+        got = {c: word(f"gates/{id}/{c}.md", "PASS|FAIL|CUT|RUNNING") for c in need}
+        what = f"the set on {id[:9]}"
+    elif kind == "briefs" and not rest:
+        b = read(f"briefs/{id}/brief.md") or no(f"there's no briefs/{id}/brief.md")
+        job = line(b, "Job")
+        n, need, _ = rounds(id)
+        got = {f: word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING") for f in need}
+        what = f"round {n} of {id}"
+    else:
+        lost("usage: job last briefs/<id> | job last gates/<sha> <job> <name>...")
+    if any(k in (None, "READING", "RUNNING") for k, _ in got.values()):
+        broken = [f"{f}: {why}" for f, (k, why) in got.items() if k is None and why != "missing"]
+        print("not the last: end your turn." + (" But not a verdict yet: " + "; ".join(broken) + ". Yours? Mend it, push, and ask again." if broken else ""))
+        return
+    kinds, commits = [k for k, _ in got.values()], {s for _, s in got.values()}
+    to, text = "coordinator", ", ".join(f"{f} {k}" for f, (k, _) in got.items())
+    if kind == "briefs" and len(commits) > 1:
+        text += "; they read different commits, so it counts for nothing"
+    elif kind == "briefs" and "FIX" in kinds and "OUT" not in kinds:
+        cap = re.search(r"(?mi)^Rounds: *(\d+)", b) or re.search(r"[Ff]ix rounds: *(\d+)", read("fleet.md") or "")
+        if n > int(cap[1] if cap else 2):
+            text += "; its fix rounds are used up"
+        else:
+            to = "builder"
+    address = line(read(f"briefs/{id}/result.md"), "Builder") if to == "builder" else line(read(f"briefs/{job}/job.md"), "Coordinator")
+    if not address and to == "builder":
+        to, address = "coordinator", line(read(f"briefs/{job}/job.md"), "Coordinator")
+        text += "; result.md names no builder"
+    print(f"the last: message the {to}, {address or 'whose address is missing (STATE.md, roster.md)'}, exactly this:\n{what}: {text}")
+
+
+def board(path, zone):
+    """Replaces the rows of section "progress", adds what's landed to "done", sets the time; leaves the rest alone."""
+    now = NOW()
+    if zone:
+        import zoneinfo
+        now = now.astimezone(zoneinfo.ZoneInfo(zone))
+    words = {"P0": "Must-do", "P1": "Should-do", "P2": "Nice-to-have"}
+
+    def change():
+        text = read(path) or '{"rows": []}'
+        data = json.loads(text)
+        inner = text.split("\n")[1:2] or [" "]
+        indent = len(inner[0]) - len(inner[0].lstrip())  # as the file has it, so a diff shows only what changed
+        s = read("STATE.md") or no("there's no STATE.md")
+        open_ = re.findall(r"(?m)^\| *([\w.-]+) *\|", (re.search(r"(?ms)^## Jobs\n(.*?)(?=^## |\Z)", s) or no("STATE.md has no \"## Jobs\""))[1])
+        done = [r for r in data["rows"] if r.get("section") == "done"]
+        progress = []
+        for job in open_:
+            for id in briefs("Job", job):
+                b, res = read(f"briefs/{id}/brief.md"), first(f"briefs/{id}/result.md") or ""
+                row = {"id": id, "title": line(b, "Title") or id}
+                got = [word(f"briefs/{id}/{f}", "LAND|FIX|OUT|READING")[0] for f in rounds(id)[1]]
+                if set(got) == {"LAND"} and landed(id):
+                    if id not in [r["id"] for r in done]:
+                        done.insert(0, {"section": "done", **row, "when": f"{now:%b} {now.day}"})
+                    continue
+                step = 4 if {"FIX", "OUT"} & set(got) else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
+                p = re.search(r"\bP[012]\b", b)
+                progress.append({"section": "progress", **row, "priority": words[p[0]] if p else "", "step": step, "note": line(b, "Note") or ""})
+        for rows in (progress, done):
+            for i, r in enumerate(rows, 1):
+                r["order"] = i
+        rest = [r for r in data["rows"] if r.get("section") not in ("progress", "done")]
+        # The page may have a word of its own for the time zone: "9:05 am Eastern".
+        was = re.search(r"[ap]m (\S+)$", next((r.get("title", "") for r in rest if r.get("id") == "asof"), ""))
+        at = f"{now:%b} {now.day}, {now:%I:%M} {now:%p} {was[1] if was else f'{now:%Z}'}".replace(", 0", ", ").replace("AM", "am").replace("PM", "pm")
+        for r in rest:
+            if r.get("id") == "asof":
+                r["title"] = at
+        for m in data.get("meta") or []:
+            m["value"] = at
+        data["rows"] = rest + progress + done
+        return {path: json.dumps(data, ensure_ascii=False, indent=indent) + "\n"}
+    write(f"the status page's data, {path}", change)
+    print(f"written: {path}")
+
+
+def options(args, flags, values):
+    got = {f: False for f in flags} | {v: [] for v in values}
+    plain = []
+    it = iter(args)
+    for a in it:
+        if a in flags:
+            got[a] = True
+        elif a in values:
+            v = next(it, None)
+            if not v or v.startswith("--"):
+                lost(f"{a} needs a value")
+            got[a].append(v)
+        elif a.startswith("--"):
+            lost(f"no option {a}")
+        else:
+            plain.append(a)
+    return plain, got
+
+
+def main(args):
+    global BR
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    BR = setting("FLEET_STATE_BRANCH", "fleet-state")
+    cmd, (plain, o) = args[0], options(args[1:], ("--close", "--unlock"), ("--step", "--set", "--result", "--override"))
+    one = lambda k: (o[k] or [None])[-1]
+    n = len(plain)
+    if cmd == "status" and n == 1:
+        status(plain[0])
+    elif cmd == "last" and n:
+        last(plain[0], plain[1:])
+    elif cmd == "land-check" and n:
+        land_check(plain[0], plain[1:])
+    elif cmd in ("lock", "unlock") and n == 1:
+        lock(plain[0], cmd == "lock", one("--override"))
+    elif cmd == "record" and n == 2:
+        record(*plain, one("--step"), o["--set"], one("--result"), o["--close"], o["--unlock"])
+    elif cmd == "board" and n in (1, 2):
+        board(plain[0], plain[1] if n == 2 else None)
+    else:
+        lost("usage: job --help")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except Stop as e:
+        print(e, file=sys.stdout if e.code == 1 else sys.stderr)
+        sys.exit(e.code)
+    except Exception as e:  # anything unforeseen is never a yes
+        print(f"job: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)

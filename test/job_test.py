@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""python3 test/job_test.py: bin/job against a bare repo in a temp folder. No network."""
+import json, os, pathlib, re, subprocess, tempfile, unittest
+
+JOB = pathlib.Path(__file__).resolve().parent.parent / "bin/job"
+BRIEF = """Asked: 2030-01-01 10:00, "make it blue"
+Job: j1
+Branch: work/{id}
+Title: Make {id} blue
+Reviews: {reviews}
+Checks: full, smoke
+Lands: {lands}
+
+# Brief {id} · P1
+"""
+STATE = """# State
+Updated: never
+Newest head: x
+Tested head: y
+
+## Jobs
+Written by the script.
+
+| Job | What | Step | Since |
+|---|---|---|---|
+
+## Priorities
+1. first
+
+## Landed recently
+-
+"""
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = pathlib.Path(self.tmp.name)
+        self.env = {**os.environ, "HOME": str(self.d), "GIT_CONFIG_NOSYSTEM": "1", "FLEET_CHAT": "coordinator-j1"}
+        self.env.pop("FLEET_STATE_BRANCH", None)
+        self.sh("git init -q --bare o.git && git init -q -b main a && cd a && git config user.name t && git config user.email t@t"
+                " && git remote add origin ../o.git && echo 1 > f && git add f && git commit -qm 0 && git push -q origin main"
+                " && git checkout -q --orphan fleet-state && git rm -rqf . && git commit -q --allow-empty -m s && git push -q origin fleet-state")
+        self.sh("git worktree add -q ../s fleet-state 2>/dev/null || (git checkout -q main && git worktree add -q ../s fleet-state)", "a")
+        self.put({"fleet.md": "- Repo: a/b · shared branch: `main` · x\n- Fix rounds: 2\n", "STATE.md": STATE, "results.md": "# Results\n",
+                  "briefs/j1/job.md": "# Job j1: Blue things\nCoordinator: C1\nNext: wait\n\n## Log\n"})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def sh(self, cmd, cwd="."):
+        r = subprocess.run(["bash", "-ec", cmd], cwd=self.d / cwd, env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, cmd + r.stderr)
+        return r.stdout.strip()
+
+    def job(self, *args, cwd="a", **env):
+        r = subprocess.run([str(JOB), *args], cwd=self.d / cwd, env={**self.env, **env}, capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def put(self, files):
+        self.sh("git fetch -q origin && git reset -q --hard origin/fleet-state", "s")
+        for f, t in files.items():
+            p = self.d / "s" / f
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(t)
+        self.sh("git add -A && git commit -qm put && git push -q origin HEAD:fleet-state", "s")
+
+    def state(self, f):
+        self.sh("git fetch -q origin", "s")
+        return self.sh(f"git show origin/fleet-state:{f}", "s")
+
+    def change(self, id, reviews="Opus high", lands="after its reviews"):
+        """A brief built, ready, checked, and with a LAND from every review: everything a yes needs."""
+        head = self.sh(f"git checkout -q -B work/{id} origin/main && echo {id} > {id} && git add {id} && git commit -qm {id}"
+                       f" && git push -q origin work/{id} && git rev-parse HEAD", "a")
+        self.put({f"briefs/{id}/brief.md": BRIEF.format(id=id, reviews=reviews, lands=lands)})
+        self.put({f"briefs/{id}/result.md": f"READY {head}\nBuilder: B-{id}\n"})
+        self.checks(head)
+        n = reviews.count("+") + 1
+        self.put({f"briefs/{id}/review-1{chr(97 + i) if n > 1 else ''}.md": f"LAND {head}\n" for i in range(n)})
+        return head
+
+    def checks(self, sha, kind="PASS", names=("full", "smoke")):
+        self.put({f"gates/{sha}/{c}.md": f"{kind} {sha}\nran\n" for c in names})
+
+    def says_no(self, want, *args, **env):
+        code, out = self.job("land-check", *(args or ["work/t1"]), **env)
+        self.assertEqual(code, 1, out)
+        self.assertIn(want, out)
+        self.assertNotIn("yes", out)
+
+    # ---- land-check
+    def test_yes(self):
+        head = self.change("t1", "Opus + Fable")
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {head}\n"))
+        # Also from a detached worktree of the state branch.
+        self.sh("git worktree add -q --detach ../wt origin/fleet-state", "a")
+        self.assertEqual(self.job("land-check", "work/t1", cwd="wt"), (0, f"yes {head}\n"))
+
+    def test_missing(self):
+        head = self.change("t1", "Opus + Fable")
+        self.sh("git rm -q briefs/t1/review-1b.md && git commit -qm x && git push -q origin HEAD:fleet-state", "s")
+        self.says_no("t1/review-1b.md: missing")
+        self.put({"briefs/t1/review-1b.md": f"LAND {head}\n"})
+        self.sh(f"git rm -q gates/{head}/smoke.md && git commit -qm x && git push -q origin HEAD:fleet-state", "s")
+        self.says_no("check smoke: no result")
+        self.checks(head, "FAIL")
+        self.says_no("check full: FAIL")
+        self.checks(head)
+        self.sh("git rm -q briefs/t1/result.md && git commit -qm x && git push -q origin HEAD:fleet-state", "s")
+        self.says_no("t1/result.md: missing")
+        self.says_no("no branch", "work/none")
+
+    def test_accepted_red(self):
+        head = self.change("t1")
+        self.checks(head, "FAIL", ["smoke"])
+        self.put({f"gates/{head}/smoke-accepted.md": "accepted, I think\n"})
+        self.says_no("check smoke: FAIL")
+        self.put({f"gates/{head}/smoke-accepted.md": f"ACCEPTED {head}\nthe base has it too\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+
+    def test_old_commit(self):
+        old = self.change("t1", "Opus + Fable")
+        new = self.sh("echo 2 >> t1 && git commit -qam 2 && git push -q origin work/t1 && git rev-parse HEAD", "a")
+        self.checks(new)
+        self.put({"briefs/t1/result.md": f"READY {new}\n", "briefs/t1/review-1a.md": f"LAND {new}\n"})
+        self.says_no(f"review-1b.md: LAND is for {old[:9]}, not {new[:9]}")
+
+    def test_same_tree(self):
+        self.change("t1")
+        new = self.sh("git commit -q --amend -m other && git push -q -f origin work/t1 && git rev-parse HEAD", "a")
+        self.assertEqual(self.job("land-check", "work/t1"), (0, f"yes {new}\n"))
+
+    def test_fix_among_lands(self):
+        head = self.change("t1", "Opus + Fable")
+        self.put({"briefs/t1/review-1b.md": f"FIX {head}\n"})
+        self.says_no("review-1b.md: FIX")
+        # A new round that says LAND on the very commit that was sent back.
+        self.put({"briefs/t1/review-2a.md": f"LAND {head}\n", "briefs/t1/review-2b.md": f"LAND {head}\n"})
+        self.says_no("review-1b.md: FIX on this very commit")
+
+    def test_malformed(self):
+        head = self.change("t1")
+        for l in ("", "# Review 1", f"**LAND** {head}", f"LAND {head[:9]}", f"LAND {head}, but one thing", f"land {head}", f"LAND\n{head}",
+                  f"Verdict so far: LAND {head}"):
+            self.put({"briefs/t1/review-1.md": l + "\n"})
+            self.says_no("t1/review-1.md: first line unreadable")
+        self.put({"briefs/t1/review-1.md": f"LAND {head}\r\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+        self.put({"landing.lock": "me\n"})
+        self.says_no("landing.lock is unreadable")
+        self.put({"landing.lock": "free\n", "briefs/t1/brief.md": BRIEF.format(id="t1", reviews="none", lands="")})
+        self.says_no("names no reviews")
+
+    def test_words_changed(self):
+        self.change("t1")
+        self.put({"briefs/t1/brief.md": BRIEF.format(id="t1", reviews="Opus high", lands="") + "Asked: green after all\n"})
+        self.says_no("t1/brief.md changed after result.md")
+        # Another edit of result.md doesn't cover it up; the line that says it was read does.
+        old = self.state("briefs/t1/result.md") + "\n"
+        self.put({"briefs/t1/result.md": old + "Reviewers: R1\n"})
+        self.says_no("t1/brief.md changed after result.md")
+        self.put({"briefs/t1/result.md": old + "Reviewers: R1\nTerms read: 2030-01-01 11:00\n"})
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+
+    def test_at_once(self):
+        head = self.change("t1", "Opus + Fable", "at once")
+        self.put({"briefs/t1/review-1a.md": f"READING {head}\n"})
+        code, out = self.job("land-check", "work/t1")
+        self.assertEqual((code, out.splitlines()[-1]), (0, f"yes {head}"))
+        self.assertIn("review-1a.md", out)
+        self.put({"briefs/t1/review-1a.md": f"OUT {head}\n"})
+        self.says_no("review-1a.md: OUT")
+
+    def test_shared_moved(self):
+        self.change("t1")
+        self.sh("git checkout -q main && echo x > g && git add g && git commit -qm g && git push -q origin main", "a")
+        self.says_no("the shared branch has moved")
+
+    def test_wrong_way_round(self):
+        self.change("t1")
+        self.sh("git checkout -q main && echo x > g && git add g && git commit -qm g && git push -q origin main"
+                " && git checkout -q work/t1 && git merge -q --no-edit main && git push -q origin work/t1", "a")
+        self.says_no("wrong way round")
+
+    def test_stack(self):
+        self.change("t1")
+        self.change("t2")
+        top = self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git merge -q --no-ff --no-edit work/t2"
+                      " && git rev-parse HEAD", "a")
+        stack = [top, "work/t1", "work/t2"]
+        self.says_no("check full: no result", *stack)
+        self.checks(top)
+        self.assertEqual(self.job("land-check", *stack), (0, f"yes {top}\n"))
+        self.put({"briefs/j1/job.md": "# Job j1: Blue things\nCoordinator: C1\nLanding checks: slow\n\n## Log\n"})
+        self.says_no("check slow: no result", *stack)
+        self.says_no("check slow: no result", "work/t1")
+        self.checks(top, names=["slow"])
+        self.assertEqual(self.job("land-check", *stack), (0, f"yes {top}\n"))
+        self.says_no("isn't a merge of one of the branches named", top, "work/t1")
+        # Something slipped into a merge that neither side has.
+        bad = self.sh("echo sly > h && git add h && git commit -q --amend --no-edit && git rev-parse HEAD", "a")
+        self.checks(bad, names=["full", "smoke", "slow"])
+        self.says_no("isn't the plain merge", bad, "work/t1", "work/t2")
+
+    def test_no_network(self):
+        self.change("t1")
+        self.sh("git remote set-url origin ../gone.git", "a")
+        code, out = self.job("land-check", "work/t1")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("yes", out)
+
+    # ---- the lock
+    def test_lock(self):
+        self.assertEqual(self.job("lock", "j1")[0], 0)
+        self.assertEqual(self.job("lock", "j1")[0], 0)
+        self.change("t1")
+        self.assertEqual(self.job("land-check", "work/t1")[0], 0)
+        self.says_no("the lock is coordinator-j1's", FLEET_CHAT="coordinator-j2")
+        self.assertEqual(self.job("lock", "j1", FLEET_CHAT="coordinator-j2")[0], 1)
+        self.assertEqual(self.job("unlock", "j1", FLEET_CHAT="coordinator-j2")[0], 1)
+        code, out = self.job("lock", "j1", "--override", "me", FLEET_CHAT="coordinator-j2")
+        self.assertEqual(code, 1, out)
+        self.put({"landing.lock": "HELD coordinator-j1 j1 2020-01-01T00:00Z\n"})
+        self.assertEqual(self.job("lock", "j1", FLEET_CHAT="coordinator-j2")[0], 1)
+        self.assertEqual(self.job("lock", "j1", "--override", "the owner: it's dead", FLEET_CHAT="coordinator-j2")[0], 0)
+        self.assertIn("the owner: it's dead", self.state("landing.lock"))
+        self.assertEqual(self.job("unlock", "j1", FLEET_CHAT="coordinator-j2")[0], 0)
+        self.assertEqual(self.state("landing.lock"), "free")
+
+    def test_two_racers(self):
+        self.sh("git clone -q o.git b")
+        for _ in range(4):
+            ps = [subprocess.Popen([str(JOB), "lock", "j1"], cwd=self.d / c, env={**self.env, "FLEET_CHAT": n}, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True) for c, n in (("a", "one"), ("b", "two"))]
+            out = [p.communicate()[0] for p in ps]
+            codes = [p.returncode for p in ps]
+            self.assertEqual(sorted(codes), [0, 1], out)
+            self.assertIn(("one", "two")[codes.index(0)], self.state("landing.lock"))
+            self.put({"landing.lock": "free\n"})
+
+    # ---- writing
+    def test_record(self):
+        head = "a" * 40
+        code, out = self.job("record", "j1", "built | t1", "--step", "in review", "--set", f"Newest head: {head}", "--result", "| j1 | x |")
+        self.assertEqual(code, 0, out)
+        s = self.state("STATE.md")
+        self.assertRegex(s, r"\| j1 \| Blue things \| in review \| 20")
+        self.assertIn(f"Newest head: {head}\nTested head: y", s)
+        self.assertIn("1. first", s)
+        self.assertIn("built / t1", self.state("briefs/j1/job.md"))
+        self.assertIn("| j1 | x |", self.state("results.md"))
+        self.job("lock", "j1")
+        self.assertEqual(self.job("record", "j1", "landed", "--close", "--unlock")[0], 0)
+        s = self.state("STATE.md")
+        self.assertNotIn("| j1 |", s)
+        self.assertIn("**j1**, Blue things: landed", s)
+        self.assertEqual(self.state("landing.lock"), "free")
+        code, out = self.job("record", "j1", "x", "--set", "No such: 1")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("- 20 x", self.state("briefs/j1/job.md"))
+
+    def test_many_writers(self):
+        self.sh("git clone -q o.git b && git clone -q o.git c")
+        ps = [subprocess.Popen([str(JOB), "record", "j1", f"line {c}"], cwd=self.d / c, env=self.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True) for c in "abc"]
+        for p in ps:
+            self.assertEqual((p.communicate()[0], p.returncode), ("recorded\n", 0))
+        log = self.state("briefs/j1/job.md")
+        for c in "abc":
+            self.assertEqual(log.count(f"line {c}"), 1)
+
+    def test_push_fails(self):
+        hook = self.d / "o.git/hooks/pre-receive"
+        hook.write_text("#!/bin/sh\necho x >> tries\nexit 1\n")
+        hook.chmod(0o755)
+        code, out = self.job("record", "j1", "x")
+        self.assertEqual(code, 2, out)
+        self.assertIn("NOT written, 4 tries", out)
+        self.assertEqual((self.d / "o.git/tries").read_text().count("x"), 4)
+        code, out = self.job("lock", "j1")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("yes", out)
+        hook.unlink()
+        self.assertNotIn("worktree", self.sh("git worktree list --porcelain | grep /tmp.*wt$ || true", "a"))
+
+    def test_push_answer_lost(self):
+        # The server takes the push, but the client only hears an error.
+        real = self.sh("command -v git")
+        (self.d / "bin").mkdir()
+        (self.d / "bin/git").write_text(f'#!/bin/sh\nif [ "$1" = push ]; then {real} "$@"; echo "unexpected disconnect" >&2; exit 128; fi\nexec {real} "$@"\n')
+        (self.d / "bin/git").chmod(0o755)
+        code, out = self.job("record", "j1", "once only", PATH=f"{self.d}/bin:{self.env['PATH']}")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.state("briefs/j1/job.md").count("once only"), 1)
+
+    def test_only_the_state_branch_moves(self):
+        self.change("t1")
+        refs = lambda: [l for l in self.sh("git ls-remote ../o.git", "a").splitlines() if "fleet-state" not in l]
+        before = refs()
+        for a in (["lock", "j1"], ["land-check", "work/t1"], ["record", "j1", "x", "--close"], ["unlock", "j1"], ["board", "s.json"]):
+            self.assertEqual(self.job(*a)[0], 0, a)
+        self.assertEqual(refs(), before)
+
+    # ---- status, last, board
+    def test_status(self):
+        head = self.change("t1", "Opus + Fable")
+        self.assertIn("j1: all in\n", self.job("status", "j1")[1])
+        self.put({"briefs/t1/review-1b.md": f"READING {head}\n"})
+        out = self.job("status", "j1")[1]
+        self.assertIn("j1: waiting for t1/review-1b.md", out)
+        self.assertRegex(out, r"quiet 0 min\nlock: free · next: wait")
+        self.assertEqual(self.job("status", "nope")[0], 1)
+
+    def test_last(self):
+        head = self.change("t1", "Opus + Fable")
+        ask = lambda: self.job("last", "briefs/t1")[1]
+        self.assertIn("the last: message the coordinator, C1, exactly this:\nround 1 of t1: review-1a.md LAND, review-1b.md LAND", ask())
+        self.put({"briefs/t1/review-1a.md": f"READING {head}\n"})
+        self.assertEqual(ask(), "not the last: end your turn.\n")
+        self.put({"briefs/t1/review-1a.md": f"FIX {head}\n"})
+        self.assertIn("message the builder, B-t1", ask())
+        self.put({"briefs/t1/review-1a.md": f"OUT {head}\n"})
+        self.assertIn("message the coordinator, C1", ask())
+        self.put({"briefs/t1/review-1a.md": "Verdict: fine\n"})
+        self.assertIn("Mend it", ask())
+        self.put({"briefs/t1/review-1a.md": f"LAND {'b' * 40}\n"})
+        self.assertIn("they read different commits", ask())
+        self.put({f"briefs/t1/review-3{x}.md": f"FIX {head}\n" for x in "ab"})
+        out = ask()
+        self.assertIn("message the coordinator", out)
+        self.assertIn("its fix rounds are used up", out)
+
+    def test_last_gate(self):
+        sha = "c" * 40
+        self.checks(sha, names=["s1"])
+        self.assertIn("not the last", self.job("last", f"gates/{sha}", "j1", "s1", "s2")[1])
+        self.checks(sha, "FAIL", ["s2"])
+        self.assertIn("C1, exactly this:\nthe set on ccccccccc: s1 PASS, s2 FAIL", self.job("last", f"gates/{sha}", "j1", "s1", "s2")[1])
+
+    def test_board(self):
+        self.change("t1")
+        self.put({"b.json": json.dumps({"rows": [{"section": "meta", "id": "asof", "title": "Jan 2, 9:05 am Central"}, {"section": "next", "id": "z"}]})})
+        self.job("record", "j1", "go")
+        self.assertEqual(self.job("board", "b.json", "Europe/Paris")[0], 0)
+        rows = json.loads(self.state("b.json"))["rows"]
+        self.assertEqual([(r["section"], r["id"]) for r in rows], [("meta", "asof"), ("next", "z"), ("progress", "t1")])
+        self.assertEqual((rows[2]["title"], rows[2]["step"], rows[2]["priority"]), ("Make t1 blue", 5, "Should-do"))
+        self.assertRegex(rows[0]["title"], r"^\w+ \d+, \d+:\d\d [ap]m Central$")
+        self.assertNotIn("Jan 2, 9:05", rows[0]["title"])
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("board", "b.json")
+        self.assertEqual([r["section"] for r in json.loads(self.state("b.json"))["rows"]], ["meta", "next", "done"])
+
+
+if __name__ == "__main__":
+    unittest.main()

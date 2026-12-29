@@ -15,4 +15,4 @@ An invented project, to show what a set of setup answers looks like: "Recipe Box
 | Workers at once | 4–6 in Normal |
 | Only the owner releases | `main`, deploys, the public site |
 
-Modules that follow from it: `topics health usage holder starter slow-checks product-check breaking-cases phone visuals`.
+Modules that follow from it: `topics watcher holder starter slow-checks product-check breaking-cases phone visuals`.

@@ -2,7 +2,8 @@
 # Install the kit's skills and hooks into a project: ./install.sh <project-dir> [module...]
 # The modules (modules.md) shape the skills' text. None named: those in fleet.md on the project's state branch,
 # fetched from origin; if they can't be read there, nothing is installed. The core alone: name "none".
-# Copies skills to .claude/skills/fleet-*, hooks to .claude/hooks/fleet/, adds the hooks to
+# Copies skills to .claude/skills/fleet-*, hooks to .claude/hooks/fleet/, the script
+# job to .claude/fleet/, adds the hooks to
 # .claude/settings.json (kept as it is otherwise), and writes .claude/fleet.env if missing.
 # Run again to update. Commit the result through the project's normal review.
 set -euo pipefail
@@ -25,7 +26,8 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$P/.claude/skills" "$P/.claude/hooks/fleet"
 for d in "$tmp"/skills/fleet-*; do rm -rf "$P/.claude/skills/$(basename "$d")"; cp -R "$d" "$P/.claude/skills/"; done
 cp "$KIT/hooks/session-start.sh" "$KIT/hooks/stop-check.sh" "$P/.claude/hooks/fleet/"
-chmod +x "$P/.claude/hooks/fleet/"*.sh
+mkdir -p "$P/.claude/fleet" && cp "$KIT/bin/job" "$P/.claude/fleet/job"
+chmod +x "$P/.claude/hooks/fleet/"*.sh "$P/.claude/fleet/job"
 [ -f "$P/.claude/fleet.env" ] || cp "$KIT/hooks/fleet.env.example" "$P/.claude/fleet.env"
 python3 - "$P/.claude/settings.json" <<'PY'
 import json, os, sys
@@ -51,4 +53,4 @@ for event, (cmd, matcher) in want.items():
 json.dump(s, open(path, "w"), indent=2)
 open(path, "a").write("\n")
 PY
-echo "Installed into $P/.claude: skills fleet-*, hooks/fleet, settings.json hooks, fleet.env (set FLEET_FAST_CHECK, if the project has a fast check). Modules: ${*:-none}."
+echo "Installed into $P/.claude: skills fleet-*, hooks/fleet, fleet/job, settings.json hooks, fleet.env (set FLEET_FAST_CHECK, if the project has a fast check). Modules: ${*:-none}."

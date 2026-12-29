@@ -2,7 +2,7 @@
 # SessionStart, matcher "startup|compact": if this project has a fleet, put its shared text in the chat's context.
 #   startup: the owner-facing chats' rules, the mode, STATE.md.
 #   compact: the same rules and the mode again (a compact drops them), the chat's slug, and what to read again.
-# The rules are roles/_rules.md's "Front-end chats" section, read live from the state branch; they come first, so
+# The rules are roles/_front.md's "Front-end chats" section, read live from the state branch; they come first, so
 # the byte cap only ever cuts the end. Nothing from the branch is run, only printed.
 # Never fails the session: any problem just prints less, or nothing.
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
@@ -27,12 +27,13 @@ role="$(head -n1 "$HOME/.fleet-role" 2>/dev/null | tr -cd 'A-Za-z0-9_-')"
 rules() {
   local only="" text
   case "$slug" in
-    setup-health | setup-starter) return ;; # background chats
+    setup-starter) return ;; # background chats
     main | topic-* | setup-* | computer) ;;
     "") only="Only if your title starts with 💬 or ⚙️:" ;;
     *) return ;;
   esac
-  text="$(show roles/_rules.md | awk '/^## /{on = /^## Front-end chats/} on')"
+  # An older state branch has the section in _rules.md.
+  text="$( { show roles/_front.md; show roles/_rules.md; } | awk '/^## /{on = /^## Front-end chats/} on')"
   [ -n "$text" ] && printf '%s\n' ${only:+"$only"} "$text" ""
 }
 
@@ -45,7 +46,8 @@ rules() {
     for r in "$role" "$slug" "${slug%%-*}"; do
       if [ -n "$r" ] && has "roles/$r.md"; then files="your role file (roles/$r.md)"; break; fi
     done
-    if [ -n "$slug" ] && has "handoff/$slug.md"; then files="$files, roles/_rules.md and handoff/$slug.md"; else files="$files and roles/_rules.md"; fi
+    if [ -n "$slug" ] && has "handoff/$slug.md"; then files="$files, roles/_rules.md, roles/_front.md and handoff/$slug.md"; else files="$files and roles/_rules.md"; fi
+    case "$slug" in coordinator-*) files="$files, and your job's page, briefs/${slug#coordinator-}/job.md" ;; esac
     echo "Before you carry on, read again $files: git show origin/$BR:<file>."
     echo
     show mode.md | head -5

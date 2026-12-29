@@ -1,10 +1,16 @@
 Asked: <UTC>, "<the owner's words>"
+Job: <job>
+Branch: <prefix>/<id>
+Title: <what a person will see, in a few plain words, starting with a verb>
+Reviews: <model and effort> + <model and effort>
+Checks: full{land-fast:, smoke}
+Lands: after its reviews{land-fast: | at once}
 
 # Brief <id>: <short name>
 
-Written by the chat that owns the work ({topics:its 💬 [topic] chat, or }💬 [main]). The other files in this folder each have their own writer: plan.md and result.md (the builder), approval.md (this chat), review-<n>.md (each reviewer), and, if there are any, fix-<n>.md (the coordinator's fix order), reasoning.md (the short thinking job){breaking-cases: and cases.md (the breaking cases)}. Where the brief is in its life is in STATE.md (the coordinator's).
-
 Area: <slug> · Priority: P0 | P1 | P2 · Size: small fix | change · Risky (fleet.md): no | yes · Ready: no | yes
+
+(The lines at the top are read by `job`: one each, as they stand. Reviews: one name per reviewer `fleet.md` asks for.{land-fast: Lands "at once" only if roles/_rules.md, "Land fast", lets it.} Each file in this folder has its own writer: `roster.md`.)
 
 ## Goal
 <What should be true when this is done, in the owner's terms, and why they want it.>
