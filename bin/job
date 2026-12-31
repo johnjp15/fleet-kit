@@ -10,7 +10,8 @@
   job record <job> "<line>" [--step "<step>"] [--set "<Key>: <value>"]... [--result "<row>"] [--close] [--unlock]
                                         a line in the job's page, its row in STATE.md, and what else is named
   job unlock <job>
-  job board <file> [<time zone>]        the status page's data file (JSON), from STATE.md and the briefs
+  job board <file> [<time zone>]        the status page's data file (JSON), from STATE.md and the briefs: what's in progress
+                                        and done, a row per brief (or per id on their "Row:" lines), taken out of "next"
   lock and unlock of another's lock: --override "<who allowed it, and why>", once it is 3 hours old, never before
 
 From fleet.md it takes "shared branch:", "Fix rounds:", "Modules:" (land-fast or not), "Must-never-break paths:", and
@@ -710,7 +711,12 @@ def last(folder, rest):
 
 
 def board(path, zone):
-    """Writes the rows of section "progress" whose brief names a job, adds what's landed to "done", sets the time; leaves the rest alone."""
+    """Writes the rows of section "progress" whose brief names a job, adds what's landed to "done", sets the time; leaves the
+    rest alone, but for a row in "next" whose task is now in one of the two: it's taken out, so no task stands twice.
+    A row's id is the brief's, or the one on its line "Row:". Briefs with the same one share the row: it shows the one
+    furthest behind and is done when all are in, those of closed jobs too (one was given up: take its "Row:" line out).
+    A row that was there under that id is replaced; fields this script doesn't know stay, and in "progress" its note too
+    where the brief has no line "Note:" (an empty one clears it)."""
     now = NOW()
     if zone:
         import zoneinfo
@@ -727,14 +733,22 @@ def board(path, zone):
         open_ = re.findall(r"(?m)^\| *([\w.-]+) *\|", (re.search(r"(?ms)^## Jobs\n(.*?)(?=^## |\Z)", s) or no("STATE.md has no \"## Jobs\""))[1])
         done = [r for r in data["rows"] if r.get("section") == "done"]
         progress, seen = [], when(path)
+        row_of = lambda id: line(read(f"briefs/{id}/brief.md"), "Row") or id
+        share = lambda row: [i for i in sorted({row, *briefs("Row", row)}) if row_of(i) == row and line(read(f"briefs/{i}/brief.md"), "Job")]
+
+        def kept(id):
+            """The row that was there under this id: its note, and the fields only the page knows."""
+            was = [r for name in ("progress", "done") for r in data["rows"] if r.get("section") == name and r.get("id") == id] or [{}]
+            return was[0].get("note") or "", {k: v for k, v in was[0].items() if k not in ("section", "id", "title", "priority", "step", "note", "order", "when")}
 
         def is_done(id, title):
             if id not in [r["id"] for r in done]:
-                done.insert(0, {"section": "done", "id": id, "title": title, "when": f"{now:%b} {now.day}"})
+                done.insert(0, {"section": "done", "id": id, "title": title, "when": f"{now:%b} {now.day}", **kept(id)[1]})
 
         def where(id):
             kind, sha = word(f"briefs/{id}/result.md", "READY")
             return place(sha) if kind else None
+        under = {}  # row: its open jobs' briefs, as {id: (step, title, priority, note)}
         for job in open_:
             for id in briefs("Job", job):
                 b, res, got = read(f"briefs/{id}/brief.md"), first(f"briefs/{id}/result.md") or "", []
@@ -746,33 +760,64 @@ def board(path, zone):
                         raise
                     notes.append(str(e).removeprefix("no: "))
                 title, at_ = line(b, "Title") or id, where(id)
-                if set(got) == {"LAND"} and at_ == "in":
+                step = 6 if set(got) == {"LAND"} and at_ == "in" else 4 if {"FIX", "OUT"} & set(got) or at_ == "out" \
+                    else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
+                p = re.search(r"\bP[012]\b", b)
+                note = line(b, "Note") or ("" if re.search(r"(?mi)^Note:[ \t]*$", b) else None)
+                under.setdefault(row_of(id), {})[id] = step, title, words[p[0]] if p else "", note
+        half = "{}: not done, not in and in no open job: {}"
+        for id, all_ in under.items():
+            step, title, priority, note = min(all_.values(), key=lambda b: b[0])
+            if step == 6:
+                missing = [i for i in share(id) if i not in all_ and where(i) != "in"]
+                if not missing:
                     is_done(id, title)
                     continue
-                done = [r for r in done if r["id"] != id]
-                step = 4 if {"FIX", "OUT"} & set(got) or at_ == "out" else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
-                p = re.search(r"\bP[012]\b", b)
-                progress.append({"section": "progress", "id": id, "title": title, "priority": words[p[0]] if p else "", "step": step, "note": line(b, "Note") or ""})
+                step = 1  # nobody is at work on what's left
+                notes.append(half.format(id, ", ".join(missing)))
+            done = [r for r in done if r["id"] != id]
+            was, more = kept(id)
+            progress.append({"section": "progress", "id": id, "title": title, "priority": priority, "step": step, "note": was if note is None else note, **more})
         # Closed jobs: what was in progress here, and what was closed since this file was last written. Not older ones:
         # a row somebody took off the list stays off.
-        shown = [r["id"] for r in data["rows"] if r.get("section") == "progress"]
+        shown, stay, look = [r["id"] for r in data["rows"] if r.get("section") == "progress"], set(), {}  # look: row: (a brief of it, new)
         for job in re.findall(r"(?m)^- [\d-]+ \*\*([\w.-]+)\*\*", s.partition("\n## Landed recently\n")[2]):
-            if job in open_:
+            if job not in open_:
+                new = not seen or not before(when(f"briefs/{job}/job.md"), seen)
+                for i in briefs("Job", job):
+                    look.setdefault(row_of(i), (i, new))
+        for id in shown:
+            if i := share(id):
+                look.setdefault(id, (i[0], False))
+        for id, (one, new) in look.items():
+            if id in under:
                 continue
-            new = not seen or not before(when(f"briefs/{job}/job.md"), seen)
-            for id in briefs("Job", job):
-                at_ = where(id)
-                if at_ == "in" and (new or id in shown):
-                    is_done(id, line(read(f"briefs/{id}/brief.md"), "Title") or id)
-                elif at_ == "out":
+            all_ = {i: where(i) for i in share(id)}
+            missing = [i for i in all_ if all_[i] != "in"]
+            for i in all_:
+                if all_[i] == "out":
                     done = [r for r in done if r["id"] != id]
-                    notes.append(f"{id}: taken out after its job was closed")
+                    notes.append(f"{i}: taken out after its job was closed")
+            if missing and len(missing) < len(all_) and id in shown:
+                stay.add(id)
+                notes.append(half.format(id, ", ".join(missing)))
+            elif not missing and (new or id in shown):
+                is_done(id, line(read(f"briefs/{one}/brief.md"), "Title") or one)
         # A row put there by hand, whose id has no brief or one that names no job, isn't this script's: it stays, after the jobs'.
-        progress += [r for r in data["rows"] if r.get("section") == "progress" and not line(read(f"briefs/{r['id']}/brief.md"), "Job")]
+        progress += [r for r in data["rows"] if r.get("section") == "progress" and (r["id"] in stay or not (share(r["id"]) or line(read(f"briefs/{r['id']}/brief.md"), "Job")))]
+        stands = {r["id"]: r["section"] for r in done + progress}
+        again = lambda id: row_of(id) != id and row_of(id) in stands and not share(id)  # a brief's own id, beside the row it's shown under
+        done = [r for r in done if not again(r["id"])]
         for rows in (progress, done):
             for i, r in enumerate(rows, 1):
                 r["order"] = i
-        rest = [r for r in data["rows"] if r.get("section") not in ("progress", "done")]
+        rest = []
+        for r in data["rows"]:
+            id = r.get("id")
+            if r.get("section") == "next" and (id in stands or again(id)):  # another section may name the task too: a question, a gate
+                notes.append(f"{id}: taken out of \"next\", it's in \"{stands[id if id in stands else row_of(id)]}\"")
+            elif r.get("section") not in ("progress", "done"):
+                rest.append(r)
         # The page may have a word of its own for the time zone: "9:05 am Eastern".
         was = re.search(r"[ap]m (\S+)$", next((r.get("title", "") for r in rest if r.get("id") == "asof"), ""))
         at = f"{now:%b} {now.day}, {now:%I:%M} {now:%p} {was[1] if was else f'{now:%Z}'}".replace(", 0", ", ").replace("AM", "am").replace("PM", "pm")

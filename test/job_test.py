@@ -701,6 +701,143 @@ class T(unittest.TestCase):
         self.job("record", "j1", "stopped", "--close")
         self.assertEqual(self.rows()[0], [("progress", i) for i in ids[2:]] + [("done", "t1"), ("done", "x5")])
 
+    def row(self, id, more=""):
+        """Give a brief the line that puts it under another id on the status page."""
+        self.put({f"briefs/{id}/brief.md": BRIEF.format(id=id, reviews="Opus high", lands="after its reviews").replace("\nReviews:", f"\nRow: X1\n{more}Reviews:")})
+
+    def page(self, *rows):
+        self.put({"b.json": json.dumps({"rows": [dict(zip(("section", "id"), r[:2]), **(r[2] if len(r) > 2 else {})) for r in rows]})})
+
+    def found(self, id):
+        return [r for r in json.loads(self.state("b.json"))["rows"] if r["id"] == id]
+
+    def test_board_row(self):
+        self.change("t1")
+        self.row("t1")
+        self.job("record", "j1", "go")
+        self.page(("next", "z"), ("progress", "X1", {"title": "by hand", "step": 1, "note": "ask Ann", "follows": "z"}), ("progress", "x2"))
+        for _ in range(2):
+            self.assertEqual(self.rows()[0], [("next", "z"), ("progress", "X1"), ("progress", "x2")])
+            self.assertEqual(self.found("X1"), [{"section": "progress", "id": "X1", "title": "Make t1 blue", "priority": "Should-do", "step": 5,
+                                                 "note": "ask Ann", "follows": "z", "order": 1}])
+        self.row("t1", "Note: from the brief\n")
+        self.rows()
+        self.assertEqual((self.found("X1")[0]["note"], self.found("X1")[0]["follows"]), ("from the brief", "z"))
+        self.row("t1", "Note:\n")  # an empty one clears it
+        self.rows()
+        self.assertEqual(self.found("X1")[0]["note"], "")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.rows()[0], [("next", "z"), ("progress", "x2"), ("done", "X1")])
+        self.assertEqual(self.found("X1")[0]["follows"], "z")
+
+    def test_board_row_after_the_close(self):
+        self.change("t1")
+        self.row("t1")
+        self.page(("progress", "X1", {"note": "by hand"}))
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "in", "--close")
+        self.assertEqual(self.rows()[0], [("done", "X1")])
+        self.assertNotIn("note", self.found("X1")[0])  # what it said was about the work under way
+
+    def test_board_row_of_a_job_that_stopped(self):
+        self.change("t1")
+        self.row("t1")
+        self.job("record", "j1", "go")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.job("record", "j1", "stopped", "--close")
+        self.assertEqual(self.rows()[0], [])
+
+    def test_board_two_briefs_one_row(self):
+        self.job("record", "j1", "go")
+        self.change("t1")
+        self.row("t1")
+        self.change("t2")
+        self.row("t2")
+        self.put({"briefs/t2/result.md": "BUILDING\n", "briefs/t2/review-1.md": f"READING {'a' * 40}\n", "briefs/j2/job.md": "# Job j2: More\n\n## Log\n",
+                  "briefs/t2/brief.md": self.state("briefs/t2/brief.md").replace("Job: j1", "Job: j2") + "\n"})
+        self.job("record", "j2", "go")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.assertEqual((self.found("X1")[0]["step"], self.found("X1")[0]["title"]), (2, "Make t2 blue"))
+        # One is in, its job open or closed: the row waits for the other.
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.job("record", "j1", "in", "--close")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        head = self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t2 && git push -q origin HEAD:main && git rev-parse work/t2", "a")
+        self.put({"briefs/t2/result.md": f"READY {head}\n", "briefs/t2/review-1.md": f"LAND {head}\n"})
+        self.assertEqual(self.rows()[0], [("done", "X1")])
+
+    def test_board_closed_with_half_a_row(self):
+        self.change("t1")
+        self.row("t1")
+        self.change("t2")
+        self.row("t2")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.page(("progress", "X1", {"title": "Both", "step": 3, "note": "by hand", "follows": "z"}))
+        self.job("record", "j1", "half", "--close")
+        for _ in range(2):
+            rows, out = self.rows()
+            self.assertEqual(rows, [("progress", "X1")])
+            self.assertEqual(self.found("X1"), [{"section": "progress", "id": "X1", "title": "Both", "step": 3, "note": "by hand", "follows": "z", "order": 1}])
+            self.assertIn("X1: not done, not in and in no open job: t2", out)
+
+    def test_board_row_waits_for_a_closed_job(self):
+        self.job("record", "j1", "go")
+        for id in ("t1", "t2"):
+            self.change(id)
+            self.row(id)
+        self.put({"briefs/j2/job.md": "# Job j2: More\n\n## Log\n", "briefs/t2/brief.md": self.state("briefs/t2/brief.md").replace("Job: j1", "Job: j2") + "\n"})
+        self.job("record", "j2", "go")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.job("record", "j1", "stopped", "--close")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.sh("git push -q origin work/t2:main", "a")
+        for close in (False, True, True):  # t2 is in, its job open, then closed
+            if close:
+                self.job("record", "j2", "in", "--close")
+            rows, out = self.rows()
+            self.assertEqual(rows, [("progress", "X1")])
+            self.assertIn("X1: not done, not in and in no open job: t1", out)
+        # Its jobs fall off the end of "Landed recently": still the same, and it's found once it's in.
+        self.put({"STATE.md": self.state("STATE.md").split("## Landed recently")[0] + "## Landed recently\n-\n"})
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git push -q origin HEAD:main", "a")
+        self.assertEqual(self.rows()[0], [("done", "X1")])
+
+    def test_board_row_line_added_late(self):
+        self.change("t1")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "in", "--close")
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+        self.row("t1")
+        self.assertEqual(self.rows()[0], [("done", "t1")])  # no such row yet: nothing is lost
+        self.page(("progress", "X1"), ("next", "t1"), ("done", "t1"), ("done", "d"))
+        for _ in range(2):
+            self.assertEqual(self.rows()[0], [("done", "X1"), ("done", "d")])
+
+    def test_board_nothing_twice(self):
+        self.change("t1")
+        self.change("t2")
+        self.row("t2")
+        self.job("record", "j1", "go")
+        self.page(("meta", "asof"), ("next", "t1"), ("next", "X1"), ("next", "z"), ("next", "d"), ("done", "d"), ("done", "t2"))
+        rows, out = self.rows()
+        self.assertEqual(rows, [("meta", "asof"), ("next", "z"), ("progress", "t1"), ("progress", "X1"), ("done", "d")])
+        self.assertIn('note: X1: taken out of "next", it\'s in "progress"', out)
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.rows()[0], [("meta", "asof"), ("next", "z"), ("progress", "X1"), ("done", "t1"), ("done", "d")])
+
+    def test_board_takes_out_of_next_only(self):
+        self.change("t1")
+        self.change("t2")
+        self.row("t2")
+        self.job("record", "j1", "go")
+        others = [(s, i) for s in ("waiting", "gate", "own") for i in ("t1", "X1", "t2")]
+        self.page(*others, ("next", "t1"), ("next", "X1"), ("next", "t2"))
+        self.assertEqual(self.rows()[0], [*others, ("progress", "t1"), ("progress", "X1")])
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual(self.rows()[0], [*others, ("progress", "X1"), ("done", "t1")])
+
     def test_board_bad_brief(self):
         self.change("t1")
         self.change("t2")

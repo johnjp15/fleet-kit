@@ -6,7 +6,7 @@ Setup reads this list, proposes the modules that are worth it for the project (`
 |---|---|---|---|
 | `solo` | one person, a small project, a few changes a day: 💬 [main] does the coordinator's job too | | |
 | `topics` | several areas of work, each with enough going on for a chat of its own | | `roles/topic.md`, `templates/topics/topic.md` |
-| `watcher` | work runs for hours while nobody looks, or the weekly usage limit is in reach: one ⚙️ chat, woken three times a day while a job is open, finds what's stuck, agents that work badly, and how much of the week is used; the owner can ask it about any of these (new, not proven) | | `roles/setup-watcher.md`, `templates/watch.md` |
+| `watcher` | work runs for hours while nobody looks, or the weekly usage limit is in reach: one ⚙️ chat, woken three times a day while there's work, finds what's stuck or idle, agents that work badly, and how much of the week is used; the owner can ask it about any of these (new, not proven) | | `roles/setup-watcher.md`, `templates/watch.md` |
 | `handoff-doc` | the weekly limit can stop the fleet for days, and the owner wants another AI agent to be able to carry on: one ⚙️ chat keeps a single file for that current (new, not proven) | | `roles/setup-handoff.md` |
 | `holder` | two or more ⚙️ chats beside topic chats: keeps them apart in the app's list | | `roles/setup-holder.md` |
 | `starter` | the owner doesn't want background chats listed under a chat they talk to | not `solo` | `roles/setup-starter.md` |

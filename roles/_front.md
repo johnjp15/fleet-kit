@@ -36,7 +36,7 @@ The Claude app nests a chat under the chat that started it, and no tool here mov
 - Every fleet chat is created with `create_session`: `permission_mode: "auto"`, the model ID and effort from `fleet.md`, `source_url` the project, `source_revision` the shared branch (a reviewer: the branch it reviews), and a kickoff from `kickoffs/` or made from `roles/_kickoff.md`.
 - **The account runs only so many chats at once.** When `create_session` says "its start was refused for a limit", that chat waits until another ends. Who goes first: `roles/coordinator.md`.
 - Addresses: long-lived chats in `roster.md`; a job's coordinator and builders on its page; a brief's builder and reviewers in its `result.md`. Read them before each message, never from memory.
-- {watcher} The Watcher pauses its schedule when no job is open: whoever opens one turns it back on (`update_trigger`, the id in `fleet.md`, "Watcher schedule", `enabled: true`).
+- {watcher} The Watcher pauses its schedule when no job is open and no P0 or P1 row is due: whoever opens one turns it back on (`update_trigger`, the id in `fleet.md`, "Watcher schedule", `enabled: true`).
 
 ## Tasks and priorities
 - **One list:** the project's task list (`fleet.md`, "Task list"). Every piece of work has a row there with an id, a priority, a status, one line and its source. Only the fleet's own machinery is listed elsewhere: `handoff/setup-fleet.md`, "Tasks".

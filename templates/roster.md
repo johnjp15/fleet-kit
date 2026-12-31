@@ -39,4 +39,4 @@ Handoff: `none` · `ready <time>` · `successor <session id> <time>` · `done <t
 {watcher} | watch.md | ⚙️ [setup] Watcher |
 {handoff-doc} | HANDOFF.md | ⚙️ [setup] Handoff. HANDOFF-BACK-*.md: whoever worked here during a stop; never changed or deleted |
 | handoff/<chat slug>.md | that chat |
-| the status page's data file, if there is one (`fleet.md`) | `job board` for what's in progress and done; 💬 [main] the rest |
+| the status page's data file, if there is one (`fleet.md`) | `job board` for what's in progress and done (by the brief's id, or its line `Row:`); 💬 [main] the rest |

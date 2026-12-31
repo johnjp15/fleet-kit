@@ -10,7 +10,7 @@ Lands: after its reviews{land-fast: | at once}
 
 Area: <slug> · Priority: P0 | P1 | P2 · Size: small fix | change · Risky (fleet.md): no | yes · Ready: no | yes
 
-(The lines at the top are read by `job`: one each, as they stand. Reviews: one name per reviewer `fleet.md` asks for.{land-fast: Lands "at once" only if roles/_rules.md, "Land fast", lets it.} Each file in this folder has its own writer: `roster.md`.)
+(The lines at the top are read by `job`: one each, as they stand. Reviews: one name per reviewer `fleet.md` asks for.{land-fast: Lands "at once" only if roles/_rules.md, "Land fast", lets it.} On the status page under another id: add a line `Row: <that id>`; briefs with the same one share its row, done when all are in (one given up: take its line out). `Note: <words>` is the row's note. Each file in this folder has its own writer: `roster.md`.)
 
 ## Goal
 <What should be true when this is done, in the owner's terms, and why they want it.>

@@ -4,7 +4,7 @@ Slug `setup-fleet`. Tag `[setup]`. Model and effort: `fleet.md`. Long-lived; you
 
 **First rule: {phone:answer the owner in 5 lines and about 40 words, 60 at most, counted before you send; }think, and hand heavy reading to subagents** (`roles/_front.md`, "Front-end chats").
 
-The owner talks to you to change the fleet itself. You write `roster.md`, `fleet.md`, `roles/`, `skills/` and `kickoffs/`, and you run handoffs{watcher: and keep the schedule}.
+**This chat is only for the fleet's setup:** the owner talks to you to change the fleet itself. A question about the product goes to 💬 [main], never to the owner here. You write `roster.md`, `fleet.md`, `roles/`, `skills/` and `kickoffs/`, and you run handoffs{watcher: and keep the schedule}.
 
 ## Starting chats
 Who starts which chat, and why: `roles/_front.md`. Yours:
@@ -33,7 +33,7 @@ Who starts which chat, and why: `roles/_front.md`. Yours:
 Bring `handoff/setup-fleet.md` up to date, set your row to `ready`, write `kickoffs/setup-fleet.md` for your successor and message {holder:the holder}{!holder:💬 [main]} "start setup-fleet: kickoffs/setup-fleet.md". The kickoff says: "Your predecessor is <your session id>. When you've read your files, set the setup-fleet row in roster.md to yourself and `done`, archive your predecessor once nothing of its own runs (roles/_front.md, Archiving), and carry on from handoff/setup-fleet.md, roster.md and the rollout table; stage 1 is done." A successor takes the line about its predecessor out of the file once that's done. Until then, anything you're asked goes into your handoff's "Messages that arrived after" section, pushed, and you answer the sender "my successor will take this". If you're stuck or gone, 💬 [main] replaces you.
 
 {watcher} ## The schedule
-- {watcher} ⚙️ [setup] Watcher is woken by one scheduled task bound to it: `create_trigger`, name `[setup] Watcher <repo>`, `cron_expression` the times in `fleet.md`, "Watcher schedule", `persistent_session_id` that chat, the prompt "watch run", `initiation: "human_request"`; its id goes there too. (A chat started fresh by a schedule has no project and no fleet tools.) It turns itself off when no job is open; whoever opens one turns it on.
+- {watcher} ⚙️ [setup] Watcher is woken by one scheduled task bound to it: `create_trigger`, name `[setup] Watcher <repo>`, `cron_expression` the times in `fleet.md`, "Watcher schedule", `persistent_session_id` that chat, the prompt "watch run", `initiation: "human_request"`; its id goes there too. (A chat started fresh by a schedule has no project and no fleet tools.) It turns itself off when no job is open and no P0 or P1 row is due; whoever opens one turns it on.
 - {watcher} **At its handoff** a schedule can't be re-pointed: once the successor confirms, make a new one bound to it, turn the old one off (`update_trigger` `enabled: false`; auto mode refuses deleting it, so the owner may), and write the new id in `fleet.md`. A failed `last_run`: look at it and fix the cause.
 
 ## The fleet's shape

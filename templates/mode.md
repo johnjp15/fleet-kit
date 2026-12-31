@@ -6,5 +6,6 @@ Normal
 - Set by: setup · <date time UTC>
 - Owner's choice: {watcher:no (switches by ⚙️ [setup] Watcher's rules)}{!watcher:yes}
 - Overnight: off
+- Worker agents building at once: by the mode | <n, the owner's words> (goes when the mode changes)
 - {watcher} Pacing: by the rules | none (the owner's word, until <time>)
 - {watcher} Usage target: none | <what, until when, the owner's words>

@@ -26,7 +26,7 @@ Go down `modules.md` in the kit: a module is in when its "Worth it when" is true
 | A push to any other branch publishes or deploys to people | Work branches get a prefix that sets nothing off; if every branch does, no fleet branch is pushed until the owner has settled it (switch that off for the prefix, or their yes to it). The state branch counts too. |
 | Pull requests are required and the owner wants no such branch | `pull-requests`: the fleet stops at a pushed branch; the owner says yes to each pull request, or once for all in 22. Merging stays theirs. |
 | No check at all | "none" in `fleet.md`: the review is the gate, and each brief's "Done means" says what a reader looks at. Propose a first small check (links, spelling, a build, one test) as an early brief; it isn't a condition. |
-| Must-never-break areas | Question 17: two reviewers apart, or one on the strongest model, in every mode. |
+| Must-never-break areas | Question 17: two reviewers apart, or one on the strongest model, in every mode. Question 25: the bar, in the owner's words. |
 | Whole-product check | The everyday things from the answer; the first "Good build" is the shared branch's head at setup. |
 | Full speed (question 2) | `mode.md`: "Pacing: none"; work still survives a stop: everything pushed step by step. |
 | An inbound feed (chat, reviews, issues) | A scheduled digest chat, never a live watcher. |

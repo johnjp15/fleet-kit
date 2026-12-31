@@ -34,6 +34,8 @@ Written by ⚙️ [setup] Fleet from the setup answers. Change it by talking to 
 - **Must never break:** <areas | none>. The next two lines are read by `job`, which lets no change to one of the paths land with fewer reviews:
 - Must-never-break paths: <`path/to/file`, `folder/`, `src/{a,b}.py` | none>
 - Reviews of a must-never-break change: <2, apart, on different models | 1, on the strongest>, in every mode
+- **The bar for a change to one of these** (the owner's, <date, their words>; the one bar for every plan, count, attack, review, and ruling): <nothing of a person's is lost; everyday steps that work today still do; rare cases: at least 20 better for 1 worse, counted against today's version, and none of the worse ones critical (something of a person's lost or damaged, a serious fault; can't tell: critical, and 💬 [main] rules)>. The worse ones are named as known limits in result.md, with a task each. Met: nobody asks the owner about them.
+- **Count before building:** where a change trades one case for another, first count what gets better and worse, with the bar written down before the count; not met: nothing is built. At most two tries at one idea a week, counts included; then the next thing on the list.
 - **Risky too:** <kinds of change whose faults only show in use, or that can't be undone | none>
 - Serious faults here, beside those in roles/_rules.md: <none | …>
 {product-check} - Whole-product check: base ("Good build"): <sha: the shared branch's head at setup, then the last build the owner tried and called good> · Everyday things: <about ten>
@@ -56,31 +58,32 @@ Models by name; check the current IDs at setup (Dec 2026: Opus `claude-opus-5-6`
 |---|---|---|---|
 | 💬 [main] | Opus · high | Opus · high | Opus · xhigh |
 {topics} | 💬 [topic] | Opus · high | Opus · high | Opus · high |
-{!solo} | [coordinator] (woken often, so not Fable by default) | Opus · xhigh | Opus · xhigh | Fable · high |
+{!solo} | [coordinator] | Opus · xhigh | Opus · xhigh | Opus · xhigh |
 | [worker] build | Opus · high | Opus · xhigh | Opus · xhigh |
 | Attack (a builder's subagent) | Opus | Opus | Opus |
-| [worker] review | Opus · xhigh | Opus · xhigh | Fable · xhigh |
+| [worker] review | Opus · xhigh | Opus · xhigh | Opus · xhigh |
 | [worker] review, must-never-break | Fable · xhigh and Opus · xhigh (one reviewer: Fable · xhigh) | same | same |
 {slow-checks} | [worker] gate | Sonnet · low | Sonnet · low | Sonnet · low |
-{product-check} | [worker] product check | Opus · xhigh | Fable · high | Fable · high |
+{product-check} | [worker] product check | Opus · xhigh | Opus · xhigh | Opus · xhigh |
 | [worker] research, and research subagents | Opus · medium | Opus · medium | Opus · medium |
-| Hard reasoning (a subagent){breaking-cases:, breaking cases} | Fable · high | Fable · high | Fable · high |
+| Hard reasoning (a subagent) | Opus · xhigh; Fable · high where Opus fell short, or a wrong answer would change must-never-break code | same | same |
+{breaking-cases} | Breaking cases (a subagent) | Opus · xhigh | Opus · xhigh | Opus · xhigh |
 | ⚙️ [setup] Fleet{handoff-doc:, Handoff} | Opus · medium | Opus · medium | Opus · medium |
 {watcher} | ⚙️ [setup] Watcher | Sonnet · high | Sonnet · high | Sonnet · high |
 {holder} | ⚙️ [setup] Setup chats (the holder) | Sonnet · low | Sonnet · low | Sonnet · low |
 {starter} | [setup] Starter | Sonnet · low | Sonnet · low | Sonnet · low |
-| Worker agents building at once{slow-checks: (gate runners don't count)} | <1–3> | <4–6> | <6–8, files permitting> |
+| Worker agents building at once (a number in `mode.md` goes first{slow-checks:; gate runners don't count}) | <1–3> | <4–6> | <6–8, files permitting> |
 | Audits | off | at milestones | on |
 
 Careful also means: nothing new and large, and what's started gets finished.
 
 Overnight (on top of any mode): no questions to the owner; recommendations become the working choice; nothing ships for good; a morning summary in STATE.md.
 
-**Quality first** (the owner's choice: <yes/no>; over the table above, within Fable's limit below): every behavior change is reviewed on Fable xhigh, and any change that isn't small gets a hard-reasoning job first.
+**Quality first** (the owner's choice: <yes/no>): any change that isn't small gets a hard-reasoning job first.
 
 **Fable has its own weekly limit** beside the week's, and it fills faster.
-- Spend it on must-never-break reviews first, then hard reasoning, then the rest of the table.
-- **From 80%:** new Fable chats only for must-never-break reviews; the rest runs on Opus.
+- In every mode it's only for must-never-break reviews, then the hard reasoning the table names.
+- **From 80%:** new Fable chats only for must-never-break reviews.
 - **Full, or a Fable chat refused or cut:** no Fable, and no paid extra usage for it. A must-never-break change gets two fresh Opus xhigh reviewers apart, whatever the number above, one asked to break it by running it, the other to read it line by line against its brief; both must say LAND. The coordinator lists it in STATE.md under "Reviews owed": those get their Fable review first once the limit is back, and none is released before it.
 
 ## The owner's standing consent
@@ -96,7 +99,7 @@ Overnight (on top of any mode): no questions to the owner; recommendations becom
 - Chats at once: the account's own limit, not published.
 {watcher} - Pace: spread to the weekly reset, 10% kept spare | full speed (the owner's choice). Daily guide: <20> points of the week in one UTC day.
 {watcher} - Usage reports to the owner: <with each watch run | only on a jump>
-{watcher} - Watcher schedule: <three times a day, UTC hours> · <trigger id>. It turns itself off when no job is open; whoever opens one turns it on.
+{watcher} - Watcher schedule: <three times a day, UTC hours> · <trigger id>. It turns itself off when no job is open and no P0 or P1 row is due; whoever opens one turns it on.
 {handoff-doc} - Handoff schedule: every <2> hours while a job is open · <trigger id>
 - Weekly limit resets: <weekday time UTC>
 

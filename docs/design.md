@@ -33,14 +33,16 @@
 | Each coordinator started the next, and the chain met the nesting limit again and again | one chat starts them all |
 | A new coordinator read the roster too early and waited for good | its address is on the job's page, and it writes it there itself |
 | Reviewers and runners each reported to the coordinator, and most of its turns only passed that on | the last of a set sends one message, straight to who has to act |
-| Three chats watched the fleet, day and night, and mostly found nothing | one, three times a day, only while a job is open |
+| Three chats watched the fleet, day and night, and mostly found nothing | one, three times a day, only while there's work |
+| The fleet stood idle for hours with work due, waiting for an answer about something else, and the watcher called it fine | an idle fleet is stuck too; a question holds only the landing it's about |
+| Attack after attack on one change, and idea after idea that lost elsewhere what it won, cost a lot and landed little | one attack per brief; count before building; one bar, written down first |
 | Front-end chats did heavy work themselves, wrote long answers, and corrected themselves in public | `roles/_front.md`, "Front-end chats", which the hook prints again after a compact |
 | Two explanations in words failed; a small moving picture worked at once | `visuals` |
 | A reviewer testing a release script ran it for real, with the real tool in reach (nothing went out) | stubs only, no token |
 | Slow runs went to heads that review then sent back | review first, then the slow checks |
 | Changes waited hours for slow checks that mostly found nothing in them | `land-fast`, for owners who take the trade |
 | Most first reviews found something, and each round cost hours | the builder's own attack and checklist; reviewers report everything in one pass |
-| A fix made after the attack was what broke the product | in risky code, later changes are attacked again |
+| A fix made after the attack was what broke the product | a part built anew is attacked again; a fix round gets fresh reviews |
 | Each landing sent the other builders' finished checks back | the lander stacks what's ready and checks once, on the top |
 | New tests made the quick check several times slower, and every landing paid for it | slow test files are split, never cut; each result names the check's time |
 | The owner was given steps to do by hand that a chat could have done | "Do it for the owner; at most, ask first" |

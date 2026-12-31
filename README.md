@@ -37,7 +37,7 @@ The core is in every fleet; the rest are modules ([modules.md](modules.md)): set
 | [worker] <id> <name> | core | no | One task: build, review or research. A builder starts its own reviewers, by a fixed text; the last one done tells who has to know |
 | [worker] Kept free for the owner's asks | `warm-builder` | no | Waits, set up and ready, for your next small ask |
 | 💬 [topic] <area> | `topics` | yes | Knows one area, writes briefs, approves plans, checks results |
-| ⚙️ [setup] Watcher | `watcher` | yes | Three looks a day, while a job is open: what's stuck or overdue, agents that work badly, the week's usage; switches modes |
+| ⚙️ [setup] Watcher | `watcher` | yes | Three looks a day, while there's work: what's stuck, idle or overdue, agents that work badly, the week's usage; switches modes |
 | ⚙️ [setup] Handoff | `handoff-doc` | rarely | Keeps one file from which another AI agent can carry on when the fleet has to stop |
 | ⚙️ [setup] Setup chats | `holder` | rarely | Starts the other ⚙️ chats, so they sit apart from the topic chats |
 | [setup] Starter | `starter` | no | Starts every coordinator, so no background chat sits under one you talk to, and looks every 3 hours whether one died |
@@ -91,7 +91,7 @@ In use for days, not weeks (Dec 2026), so not proven. Each is a setup question, 
 - in `watcher`: agents that work badly swapped for fresh ones, asking first or by itself;
 - in `land-fast`: when the head has moved, all that's ready stacked and checked once;
 - `starter`: one idle chat starting every background chat;
-- two reviewers who don't see each other's review, for changes that must never break;
+- two reviewers who don't see each other's review, for changes that must never break, and one bar for what those may make worse;
 - the slow checks on a branch's reviewed head, before it joins a stack;
 - the builder's own attack on its change, and small fixes going back to the same builder.
 
