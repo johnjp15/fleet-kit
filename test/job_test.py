@@ -779,7 +779,7 @@ class T(unittest.TestCase):
             rows, out = self.rows()
             self.assertEqual(rows, [("progress", "X1")])
             self.assertEqual(self.found("X1"), [{"section": "progress", "id": "X1", "title": "Both", "step": 3, "note": "by hand", "follows": "z", "order": 1}])
-            self.assertIn("X1: not done, not in and in no open job: t2", out)
+            self.assertIn("X1: not done, not in and in no open job: t2 (given up? take its \"Row:\" line out)", out)
 
     def test_board_row_waits_for_a_closed_job(self):
         self.job("record", "j1", "go")
@@ -861,6 +861,163 @@ class T(unittest.TestCase):
         # The revert reverted: it's in again.
         self.sh("git revert --no-edit HEAD && git push -q origin HEAD:main", "a")
         self.assertEqual(sorted(self.rows()[0]), [("done", "t1"), ("done", "t2")])
+
+    def release(self, id, more=""):
+        """A brief that's done only when it's released."""
+        self.put({f"briefs/{id}/brief.md": BRIEF.format(id=id, reviews="Opus high", lands="after its reviews").replace("\nReviews:", f"\nDone when: released\n{more}Reviews:")})
+
+    def out(self, id):
+        """Released from the shared branch as it is now."""
+        return f"{id}@" + self.sh("git fetch -q origin main && git rev-parse origin/main", "a")
+
+    def test_board_done_when_released(self):
+        self.change("t1")
+        self.release("t1")
+        self.job("record", "j1", "go")
+        self.assertEqual((self.rows()[0], self.found("t1")[0]["step"]), ([("progress", "t1")], 5))
+        code, out = self.job("record", "j1", "out", "--released", self.out("t1"))  # nothing is released that isn't in
+        self.assertEqual(code, 1, out)
+        self.assertIn("t1 isn't in it", out)
+        self.assertEqual(self.job("record", "j1", "out", "--released", self.out("nope"))[0], 1)
+        self.sh("git push -q origin work/t1:main", "a")
+        for _ in range(2):
+            rows, out = self.rows()
+            self.assertEqual((rows, self.found("t1")[0]["step"]), ([("progress", "t1")], 6))
+            self.assertIn("t1: in, not yet released: t1", out)
+        self.assertIn("j1: waiting for t1: in, not yet released\n", self.job("status", "j1")[1])
+        self.assertEqual(self.job("record", "j1", "0.3 is out", "--released", self.out("t1")), (0, "recorded\n"))
+        self.assertIn("j1: all in\n", self.job("status", "j1")[1])
+        self.assertIn(" · released", self.job("status", "j1")[1])
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+        # Changed after that release: the new commit isn't out yet.
+        self.put({"briefs/t1/review-2.md": f"LAND {self.again('t1')}\n"})
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual((self.rows()[0], self.found("t1")[0]["step"]), ([("progress", "t1")], 6))
+
+    def test_board_released_after_the_close(self):
+        self.change("t1")
+        self.release("t1")
+        self.job("record", "j1", "go")
+        self.page(("progress", "t1", {"step": 3, "note": "by hand", "follows": "z"}))
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "in", "--close")
+        for _ in range(2):
+            self.assertEqual(self.rows()[0], [("progress", "t1")])
+            self.assertEqual([self.found("t1")[0][k] for k in ("step", "note", "follows")], [6, "by hand", "z"])
+        self.assertIn("j1: closed; in, not yet released: t1\n", self.job("status", "j1")[1])
+        before = self.state("STATE.md").split("## Jobs")[1]
+        self.assertEqual(self.job("record", "j1", "0.3 is out", "--released", self.out("t1"))[0], 0)
+        self.assertEqual(self.state("STATE.md").split("## Jobs")[1], before)  # the job stays closed
+        self.assertIn("j1: closed\n", self.job("status", "j1")[1])
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+
+    def test_board_unreleased_never_on_the_page(self):
+        self.change("t1")
+        self.release("t1")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "in", "--close")
+        for _ in range(2):
+            self.assertEqual((self.rows()[0], self.found("t1")[0]["step"]), ([("progress", "t1")], 6))
+
+    def test_board_row_waits_for_a_release(self):
+        """Two briefs, one row; t1's job closed, t2's open. Recorded from another job's page."""
+        self.job("record", "j1", "go")
+        for id in ("t1", "t2"):
+            self.change(id)
+            self.release(id, "Row: X1\n")
+        self.put({"briefs/j2/job.md": "# Job j2: More\n\n## Log\n", "briefs/t2/brief.md": self.state("briefs/t2/brief.md").replace("Job: j1", "Job: j2") + "\n"})
+        self.job("record", "j2", "go")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.assertEqual((self.rows()[0], self.found("X1")[0]["step"]), ([("progress", "X1")], 5))
+        self.job("record", "j1", "in", "--close")
+        self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t2 && git push -q origin HEAD:main", "a")
+        self.assertEqual((self.rows()[0], self.found("X1")[0]["step"]), ([("progress", "X1")], 6))
+        self.assertEqual(self.job("record", "j2", "out", "--released", self.out("t2"))[0], 0)
+        rows, out = self.rows()
+        self.assertEqual((rows, self.found("X1")[0]["step"]), ([("progress", "X1")], 6))
+        self.assertIn("X1: in, not yet released: t1", out)
+        self.job("record", "j2", "in", "--close")
+        self.assertEqual(self.rows()[0], [("progress", "X1")])
+        self.assertEqual(self.job("record", "j2", "out", "--released", self.out("t1"), "--released", self.out("t2"))[0], 0)
+        self.assertEqual(self.rows()[0], [("done", "X1")])
+
+    def test_board_closed_not_in_never_on_the_page(self):
+        self.change("t1")
+        self.row("t1")
+        self.change("t2")
+        self.row("t2")
+        self.change("t3")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "half", "--close")
+        rows, out = self.rows()
+        self.assertEqual(rows, [])
+        self.assertIn("note: X1: not done, not in and in no open job: t2\n", out)
+        self.assertIn("note: t3: not done, not in and in no open job: t3\n", out)
+
+    def test_board_release_brings_no_row_back(self):
+        """Rows taken off "done" by hand stay off when another brief of their closed job is released."""
+        for id in ("t1", "t2"):
+            self.change(id)
+        self.release("t1")
+        self.sh("git checkout -q --detach origin/main && git merge -q --no-ff --no-edit work/t1 && git merge -q --no-ff --no-edit work/t2 && git push -q origin HEAD:main", "a")
+        self.job("record", "j1", "in", "--close")
+        self.assertEqual(self.rows()[0], [("progress", "t1"), ("done", "t2")])
+        self.page(("progress", "t1"))
+        self.assertEqual(self.job("record", "j1", "0.3 is out", "--released", self.out("t1"))[0], 0)
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+        self.assertIn("0.3 is out", self.state("briefs/t1/released.md"))
+
+    def test_released_names_the_commit(self):
+        """The release was cut at A; t1 lands again as B before it's recorded."""
+        self.change("t1")
+        self.release("t1")
+        self.job("record", "j1", "go")
+        self.sh("git push -q origin work/t1:main", "a")
+        cut = self.out("t1")
+        new = self.again("t1")
+        self.put({"briefs/t1/review-2.md": f"LAND {new}\n"})
+        self.sh("git push -q origin work/t1:main", "a")
+        for said, why in ((cut, "t1 isn't in it"), ("t1", "t1@<full commit>"), ("t1@" + "a" * 40, "no commit"), ("t1@main", "t1@<full commit>")):
+            code, out = self.job("record", "j1", "out", "--released", said)
+            self.assertEqual(code, 1, out)
+            self.assertIn(why, out)
+        self.assertEqual(self.rows()[0], [("progress", "t1")])
+        # Released from a later commit that holds it; and one it was taken out of doesn't.
+        self.sh("git checkout -q --detach origin/main && git commit -q --allow-empty -m more && git push -q origin HEAD:main", "a")
+        good = self.out("t1")
+        self.sh("git revert --no-edit -m 1 HEAD^ && git push -q origin HEAD:main", "a")
+        self.assertEqual(self.job("record", "j1", "out", "--released", self.out("t1"))[0], 1)
+        self.sh("git revert --no-edit HEAD && git push -q origin HEAD:main", "a")
+        self.assertEqual(self.job("record", "j1", "out", "--released", good)[0], 0)
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+
+    def test_landed_again_after_the_release(self):
+        self.change("t1")
+        self.release("t1")
+        self.sh("git push -q origin work/t1:main", "a")
+        self.job("record", "j1", "in", "--close")
+        self.job("record", "j1", "out", "--released", self.out("t1"))
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+        self.put({"briefs/t1/review-2.md": f"LAND {self.again('t1')}\n"})
+        self.sh("git push -q origin work/t1:main", "a")
+        self.put({"STATE.md": self.state("STATE.md").split("## Landed recently")[0] + "## Landed recently\n-\n"})  # closed long ago
+        for _ in range(2):
+            self.assertEqual((self.rows()[0], self.found("t1")[0]["step"]), ([("progress", "t1")], 6))
+        self.assertIn("j1: closed; in, not yet released: t1\n", self.job("status", "j1")[1])
+        self.job("record", "j1", "out", "--released", self.out("t1"))
+        self.assertEqual(self.rows()[0], [("done", "t1")])
+
+    def test_done_when_in_other_words(self):
+        self.change("t1")
+        self.release("t1")
+        brief = self.state("briefs/t1/brief.md")
+        self.job("record", "j1", "go")
+        self.sh("git push -q origin work/t1:main", "a")
+        for words, section in (("Released.", "progress"), ("released (0.3)", "progress"), ("it's out", "done")):
+            self.put({"briefs/t1/brief.md": brief.replace("when: released", "when: " + words) + "\n"})
+            rows, out = self.rows()
+            self.assertEqual(rows, [(section, "t1")])
+            self.assertEqual("t1: \"Done when: it's out\" counts for nothing" in out, section == "done")
 
 
 if __name__ == "__main__":

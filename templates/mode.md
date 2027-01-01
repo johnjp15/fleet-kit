@@ -8,4 +8,5 @@ Normal
 - Overnight: off
 - Worker agents building at once: by the mode | <n, the owner's words> (goes when the mode changes)
 - {watcher} Pacing: by the rules | none (the owner's word, until <time>)
+- {watcher} Today's line: none | nothing new starts from <n>% of the week on, the owner's own asks included, good till <time UTC> (compare Claude's % with this one number only; past its time: ask ⚙️ [setup] Watcher, don't stand idle)
 - {watcher} Usage target: none | <what, until when, the owner's words>

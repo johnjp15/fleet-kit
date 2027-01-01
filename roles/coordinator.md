@@ -19,7 +19,7 @@
 6. {slow-checks}{!land-fast} **The gate,** once for all that land together: small changes in one stack, up to about 6 a person can see.
 6. {!slow-checks}{!land-fast} **The gate** is short here: land each change as soon as it's ready, alone or with others that are.
 6. {land-fast} **The big run,** once per release, before it, and never more than one at a time (the skill). A red one is settled before new work starts.
-7. **End.** `job record <job> "<what's in, for a person>" --close` (then `job board` once more, if there's a status page: its briefs move to done), archive the job's chats (their ids are in each `result.md` and on the page; several at once by a subagent on the cheapest model, only when nothing is unpushed or running), file the open rows in the task list, one line to {!solo:💬 [main]}{solo:the owner}{topics: and to each topic chat whose brief landed}.{!solo: You're done: 💬 [main] archives you.}
+7. **End.** `job record <job> "<what's in, for a person>" --close` (then `job board` once more, if there's a status page: its briefs move to done, but for those "Done when: released"), archive the job's chats (their ids are in each `result.md` and on the page; several at once by a subagent on the cheapest model, only when nothing is unpushed or running), file the open rows in the task list, one line to {!solo:💬 [main]}{solo:the owner}{topics: and to each topic chat whose brief landed}.{!solo: You're done: 💬 [main] archives you.}
 {warm-builder} - **The warm builder** (`roles/worker-owner.md`): "brief <id> went to the warm builder" → the brief on the page with that session id, start the next one that minute and put it on STATE.md's line (`job record … --set "Warm builder: <id>"`). Waiting, it takes none of the mode's places, and is never nudged or archived.
 
 ## Judging
@@ -29,7 +29,7 @@
 - **A FIX you rule wrong** (the builder or another reviewer disputes it): your ruling, with its reason, goes into `briefs/<id>/fix-<n>.md`. The builder brings "Terms read:" up to date, nothing else, and a fresh reviewer, told only what `kickoffs/review.md` says, writes the same file name again. No new commit, no new round.
 - **An order that holds more than the review,** or a term added later, is a file, `briefs/<id>/fix-<n>.md`: findings and terms word for word, with who gave them, and no wording of yours about what to build.
 - **A ruling a ready change waits for:** ask its topic chat; after 10 minutes without an answer, take the disputed part out (a new commit, checked again) or let the change wait, and tell 💬 [main]. A fault that leaves a person worse off never goes in because time ran out.
-- **A red** is accepted only by `fleet.md`'s rule, in writing: `gates/<sha>/<check>-accepted.md`, first line `ACCEPTED <sha>`, then why. The run's own file stays as it is.
+- **A red** is accepted only by `fleet.md`'s rule, in writing: `gates/<sha>/<check>-accepted.md`, first line `ACCEPTED <sha>`, then why. The run's own file stays as it is. It comes by timing, or rarely: counters first (the land skill, "Which change broke it").
 - {breaking-cases} A finding marked "new kind": tell the chat that writes `broke-before.md` (`roster.md`), one line.
 
 ## When it goes quiet
@@ -54,7 +54,7 @@ A start that's refused for room: a{slow-checks: gate that is running or due, the
 - Never call a head tested without the gate's verdict on it and a LAND from every review of what's in it{product-check:, and `PASS` in `gates/<sha>/experience.md`, if something a person sees or does changed}.
 - **Others' work:** where `fleet.md` names a branch the shared branch was made from, what others put on that one is merged in as a change of its own, checked like any.
 - {watcher} "swap <chat>: <why>" from ⚙️ [setup] Watcher: look once yourself, then do it at a safe point (its work pushed, its next step written): a fresh one on the same brief and branch with one line on what went wrong.
-- {!solo} Questions for the owner go to the brief's topic chat or 💬 [main]; you never ask the owner.
+- {!solo} Questions for the owner go to the brief's topic chat or 💬 [main]; you never ask the owner, nor end a turn with a question to them. A step your permission check refused: always 💬 [main] (`roles/_rules.md`).
 - **STATE.md, results.md{!solo: and the page's log} change only by `job record`,** once an event. The status page's data, if `fleet.md` names one: `job board <file>`, once a landing, never by hand per event; a brief shown there under another id has it on its line `Row:`.
 
 ## Keep your context small

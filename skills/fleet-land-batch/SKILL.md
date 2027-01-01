@@ -44,7 +44,12 @@ description: The coordinator's checklist to land reviewed changes, alone or seve
 {land-fast} - Either way a task, and in results.md found by what and how long after. If a quick test could have seen it, that test is part of the fix.
 
 ## Which change broke it
-The failing test and the files it reads often say it: read the diffs against it first. Else run only that test, never the whole gate, on the merge commits, halving the list each time. If it fails only sometimes, several times on each side.
+The failing test and the files it reads often say it: read the diffs against it first. Else run only that test, never the whole gate, on the merge commits, halving the list each time. If it fails only sometimes: counters, then several times on each side.
+
+**Counters first, for a red that comes by timing, or rarely:** often minutes instead of hours of runs. A subagent makes a throwaway build of that commit, on no branch, with a counter at every function and branch the change touched, those it took lines out of included, and runs the red case until its red comes, each hit with its time. What would settle it is written down before the run.
+- **Nothing the change touched ran,** the functions it took lines out of included (a wait or a cleanup that's gone leaves no line to count): the change isn't the cause, and the red is accepted in writing, with a task. Only if a control (a case that must run them) does count them, and what counters can't show (styles, settings, load order, what's bundled, stored data) is named and ruled out.
+- **Some ran:** only those are in question. Each one's time against the red's: none can have caused it (it came after, or did nothing), why is written down, and {!solo:💬 [main] or }a reviewer agrees: accepted. Else the runs on each side.
+- **The red didn't come in the counted run:** that settles nothing; say so.
 
 ## Taking a landed change out
 - Under the lock: `git fetch origin && git checkout --detach origin/<shared branch>`, then `git revert -m 1 <its landing commit>` (`-m 1` keeps the shared side). It landed in several rounds: each of them, the newest first.

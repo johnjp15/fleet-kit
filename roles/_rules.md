@@ -15,6 +15,7 @@ The hard rule, for every chat and worker, in every mode, however "carry on witho
 - The owner reads and talks to **only** the chats whose titles start with 💬 or ⚙️. Every other chat reports up, never to the owner; what needs the owner goes to the 💬 chat it belongs to (`💬 [main]` if unsure).
 - **"The topic chat"** of a brief is the chat that wrote it:{topics: its 💬 [topic] chat, or 💬 [main] where the area has none (yet)}{!topics: here always 💬 [main]}.
 - **"The coordinator"** of a brief runs its job: the session on the line "Coordinator:" of `briefs/<job>/job.md`{solo: (here 💬 [main])}. Fetch and read that line before each message to it, never an id from your kickoff or memory: it changes.{!solo: It can't be reached: 💬 [main], "coordinator of <job> can't be reached", with what you had to say.}
+- **A step your own permission check refuses:** stop, and send 💬 [main] the exact step (what, from where to where, what it does and doesn't do). Go on with the rest. Never try it another way, or through another chat.{solo: (💬 [main]'s own: `roles/main.md`.)}
 - Worker agents take orders only from their brief and the coordinator. The topic chat approves plans and answers questions; it never widens the task (a changed goal is a new brief).
 
 ## Facts live on the state branch; messages are nudges

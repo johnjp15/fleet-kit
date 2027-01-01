@@ -8,10 +8,13 @@
   job land-check <branch>               may this branch's head land? yes <sha>, or no with every reason
   job land-check <commit> <branch>...   the same for a stack: a commit made only of merges of these branches
   job record <job> "<line>" [--step "<step>"] [--set "<Key>: <value>"]... [--result "<row>"] [--close] [--unlock]
-                                        a line in the job's page, its row in STATE.md, and what else is named
+             [--released <brief id>@<the released commit, in full>]...
+                                        a line in the job's page, its row in STATE.md, and what else is named. --released: this
+                                        brief's change went out in that commit (any job's brief; a closed job's page and row stay)
   job unlock <job>
   job board <file> [<time zone>]        the status page's data file (JSON), from STATE.md and the briefs: what's in progress
-                                        and done, a row per brief (or per id on their "Row:" lines), taken out of "next"
+                                        and done, a row per brief (or per id on their "Row:" lines), taken out of "next". A brief
+                                        with the line "Done when: released" is done once that's recorded, not when it's in
   lock and unlock of another's lock: --override "<who allowed it, and why>", once it is 3 hours old, never before
 
 From fleet.md it takes "shared branch:", "Fix rounds:", "Modules:" (land-fast or not), "Must-never-break paths:", and
@@ -291,6 +294,17 @@ def inside(a, b):
     return run("merge-base", "--is-ancestor", a, b).returncode == 0
 
 
+RELEASED = re.compile(r"released[\s.]*(\(.*\))?[\s.]*", re.I)
+
+
+def unreleased(id, sha):
+    """It's done only when it's released, and no release recorded holds this commit of it."""
+    if not RELEASED.fullmatch(line(read(f"briefs/{id}/brief.md"), "Done when") or ""):
+        return False
+    kind, out = word(f"briefs/{id}/released.md", "RELEASED")
+    return not (kind and tree(out) and place(sha, out) == "in")
+
+
 def land_fast():
     """Reviewers read a landing commit against its first parent, and a change may land before they're done."""
     m = re.search(r"(?m)^\W*Modules:(.*)$", read("fleet.md") or "")
@@ -554,12 +568,29 @@ def flat(s):
     return re.sub(r"\s+", " ", s).replace("|", "/").strip()
 
 
-def record(job, text, step, sets, result, close, unlock):
+def begun(page):
+    """Its log has begun: with no row in STATE.md any more, the job is closed."""
+    return re.search(r"(?m)^- \d{4}-\d\d-\d\dT\S+Z ", page)
+
+
+def record(job, text, step, sets, result, close, unlock, released):
     me = who()
 
     def change():
         p = page(job)
         files = {f"briefs/{job}/job.md": p.rstrip("\n") + f"\n- {NOW():{STAMP}} {flat(text)}\n"}
+        for said in released:
+            id, _, out = said.partition("@")
+            if not re.fullmatch(SHA, out):
+                no(f"--released {said}: name the commit that was released, {id}@<full commit>")
+            if tree(out) is None:
+                no(f"there's no commit {out} on origin")
+            if not re.fullmatch(r"[\w.-]+", id) or read(f"briefs/{id}/brief.md") is None:
+                no(f"there's no briefs/{id}/brief.md")
+            kind, sha = word(f"briefs/{id}/result.md", "READY")
+            if not kind or place(sha, out) != "in":
+                no(f"released was {out[:9]}, and {id} isn't in it" + (f" as it is now ({sha[:9]})" if kind else ": its result.md isn't READY"))
+            files[f"briefs/{id}/released.md"] = f"RELEASED {out}\n{NOW():{STAMP}} {job}: {flat(text)} ({me})\n"
         s = read("STATE.md") or no("there's no STATE.md")
         m = re.search(r"(?m)^## Jobs\n(?:(?!## |\|).*\n)*\|.*\n\|[-| :]+\|\n", s) or no("STATE.md has no \"## Jobs\" table")
         end = re.compile(r"(?:\|.*\n?)*").match(s, m.end()).end()
@@ -568,7 +599,10 @@ def record(job, text, step, sets, result, close, unlock):
         old = next((r for r in rows if r.split("|")[1].strip() == job), None)
         now = flat(step) if step else (old.split("|")[3].strip() if old else "started")
         row = f"| {job} | {title} | {now} | {NOW():{STAMP}} |"
-        rows = [row if r is old else r for r in rows] if old else rows + [row]
+        if released and not (old or step or close) and begun(p):
+            del files[f"briefs/{job}/job.md"]  # closed: board() tells by the page's last change what was closed since it last looked
+        else:
+            rows = [row if r is old else r for r in rows] if old else rows + [row]
         if close:
             rows.remove(row)
         s = s[:m.end()] + "".join(r + "\n" for r in rows) + s[end:]
@@ -599,7 +633,7 @@ def record(job, text, step, sets, result, close, unlock):
 
 def status(job):
     fetch()
-    p, waits, lines = page(job), [], []
+    p, waits, lines, held = page(job), [], [], []
     for id in briefs("Job", job):
         b = read(f"briefs/{id}/brief.md")
         branch = line(b, "Branch") or "no \"Branch:\" line"
@@ -614,8 +648,14 @@ def status(job):
             r = Reviews(id)
             cells.append(f"round {r.n}: " + ", ".join(f"{k} {c[:9]}" if k else c for k, c in r.now.values()))
             waits += review_faults(r, r.ready, False)[0]
-            if r.ready and place(r.ready) == "out":
+            at = place(r.ready) if r.ready else None
+            if at == "out":
                 waits.append(f"{id}: taken out of the shared branch")
+            elif at and unreleased(id, r.ready):
+                held.append(id)
+                waits.append(f"{id}: in, not yet released")
+            elif at and read(f"briefs/{id}/released.md"):
+                cells.append("released")
         except Stop as e:
             if e.code != 1:
                 raise
@@ -629,8 +669,8 @@ def status(job):
         cells.append(f"quiet {int(time.time() - max(times)) // 60} min")
         lines.append(" · ".join(cells))
     row = re.search(rf"(?m)^\| *{re.escape(job)} *\|", read("STATE.md") or "")
-    over = not row and re.search(r"(?m)^- \d{4}-\d\d-\d\dT\S+Z ", p)  # its log has begun, and it has no row any more
-    print(f"{job}: " + ("closed" if over else "no briefs say \"Job: " + job + "\"" if not lines else "waiting for " + "; ".join(waits) if waits else "all in"))
+    over = "closed" + (f"; in, not yet released: {', '.join(held)}" if held else "")
+    print(f"{job}: " + (over if not row and begun(p) else "no briefs say \"Job: " + job + "\"" if not lines else "waiting for " + "; ".join(waits) if waits else "all in"))
     print("\n".join(lines))
     l = lock_state()
     print(f"lock: {f'{l[0]} for {l[1]}, {l[2]:.1f} h' if l else 'free'} · next: {line(p, 'Next') or '?'}"
@@ -714,7 +754,9 @@ def board(path, zone):
     """Writes the rows of section "progress" whose brief names a job, adds what's landed to "done", sets the time; leaves the
     rest alone, but for a row in "next" whose task is now in one of the two: it's taken out, so no task stands twice.
     A row's id is the brief's, or the one on its line "Row:". Briefs with the same one share the row: it shows the one
-    furthest behind and is done when all are in, those of closed jobs too (one was given up: take its "Row:" line out).
+    furthest behind and is done when all are in, those of closed jobs too (one was given up: take its "Row:" line out), and
+    released, where the brief says "Done when: released". The steps: 1 not begun, 2 being built, 3 in review, 4 sent back or
+    taken out, 5 reviewed, 6 in and not yet released.
     A row that was there under that id is replaced; fields this script doesn't know stay, and in "progress" its note too
     where the brief has no line "Note:" (an empty one clears it)."""
     now = NOW()
@@ -746,8 +788,23 @@ def board(path, zone):
                 done.insert(0, {"section": "done", "id": id, "title": title, "when": f"{now:%b} {now.day}", **kept(id)[1]})
 
         def where(id):
+            """What place() says, or "held": in, and its brief waits for the release."""
             kind, sha = word(f"briefs/{id}/result.md", "READY")
-            return place(sha) if kind else None
+            at = place(sha) if kind else None
+            said = line(read(f"briefs/{id}/brief.md"), "Done when")
+            odd = f"{id}: \"Done when: {said}\" counts for nothing: only \"Done when: released\" does"
+            if said and not RELEASED.fullmatch(said) and odd not in notes:
+                notes.append(odd)
+            return "held" if at == "in" and unreleased(id, sha) else at
+
+        def told(b):
+            """What a row says from its brief: priority, note (None: the brief has no such line)."""
+            p = re.search(r"\bP[012]\b", b)
+            return words[p[0]] if p else "", line(b, "Note") or ("" if re.search(r"(?mi)^Note:[ \t]*$", b) else None)
+
+        def under_way(id, title, priority, step, note):
+            was, more = kept(id)
+            progress.append({"section": "progress", "id": id, "title": title, "priority": priority, "step": step, "note": was if note is None else note, **more})
         under = {}  # row: its open jobs' briefs, as {id: (step, title, priority, note)}
         for job in open_:
             for id in briefs("Job", job):
@@ -760,24 +817,24 @@ def board(path, zone):
                         raise
                     notes.append(str(e).removeprefix("no: "))
                 title, at_ = line(b, "Title") or id, where(id)
-                step = 6 if set(got) == {"LAND"} and at_ == "in" else 4 if {"FIX", "OUT"} & set(got) or at_ == "out" \
+                step = {"in": 7, "held": 6}[at_] if set(got) == {"LAND"} and at_ in ("in", "held") else 4 if {"FIX", "OUT"} & set(got) or at_ == "out" \
                     else 5 if set(got) == {"LAND"} else 3 if res.startswith("READY") else 2 if res else 1
-                p = re.search(r"\bP[012]\b", b)
-                note = line(b, "Note") or ("" if re.search(r"(?mi)^Note:[ \t]*$", b) else None)
-                under.setdefault(row_of(id), {})[id] = step, title, words[p[0]] if p else "", note
-        half = "{}: not done, not in and in no open job: {}"
+                under.setdefault(row_of(id), {})[id] = step, title, *told(b)
+        half, cure = "{}: not done, not in and in no open job: {}", " (given up? take its \"Row:\" line out)"
+        wait = "{}: in, not yet released: {} (it is? job record <job> \"<what>\" --released <brief id>@<commit>)"
         for id, all_ in under.items():
             step, title, priority, note = min(all_.values(), key=lambda b: b[0])
-            if step == 6:
-                missing = [i for i in share(id) if i not in all_ and where(i) != "in"]
-                if not missing:
+            if step >= 6:
+                others = {i: where(i) for i in share(id) if i not in all_}
+                missing = [i for i in others if others[i] not in ("in", "held")]
+                held = [i for i in all_ if all_[i][0] == 6] + [i for i in others if others[i] == "held"]
+                if not missing and not held:
                     is_done(id, title)
                     continue
-                step = 1  # nobody is at work on what's left
-                notes.append(half.format(id, ", ".join(missing)))
+                step = 1 if missing else 6  # 1: nobody is at work on what's left
+                notes.append(half.format(id, ", ".join(missing)) + cure if missing else wait.format(id, ", ".join(held)))
             done = [r for r in done if r["id"] != id]
-            was, more = kept(id)
-            progress.append({"section": "progress", "id": id, "title": title, "priority": priority, "step": step, "note": was if note is None else note, **more})
+            under_way(id, title, priority, step, note)
         # Closed jobs: what was in progress here, and what was closed since this file was last written. Not older ones:
         # a row somebody took off the list stays off.
         shown, stay, look = [r["id"] for r in data["rows"] if r.get("section") == "progress"], set(), {}  # look: row: (a brief of it, new)
@@ -789,20 +846,32 @@ def board(path, zone):
         for id in shown:
             if i := share(id):
                 look.setdefault(id, (i[0], False))
+        there = [r["id"] for r in done]
+        for id in there:  # released, and landed again since: not done any more
+            if id not in look and (i := [i for i in share(id) if line(read(f"briefs/{i}/brief.md"), "Done when")]):
+                look[id] = i[0], False
         for id, (one, new) in look.items():
             if id in under:
                 continue
             all_ = {i: where(i) for i in share(id)}
-            missing = [i for i in all_ if all_[i] != "in"]
+            missing, held = [i for i in all_ if all_[i] not in ("in", "held")], [i for i in all_ if all_[i] == "held"]
+            if not new and id not in shown:
+                missing, held = [], held if id in there else []
             for i in all_:
                 if all_[i] == "out":
                     done = [r for r in done if r["id"] != id]
                     notes.append(f"{i}: taken out after its job was closed")
-            if missing and len(missing) < len(all_) and id in shown:
-                stay.add(id)
-                notes.append(half.format(id, ", ".join(missing)))
-            elif not missing and (new or id in shown):
-                is_done(id, line(read(f"briefs/{one}/brief.md"), "Title") or one)
+            b = read(f"briefs/{one}/brief.md")
+            if missing:
+                waits = len(missing) < len(all_) and id in shown
+                stay |= {id} if waits else set()
+                notes.append(half.format(id, ", ".join(missing)) + (cure if waits else ""))
+            elif held:
+                done = [r for r in done if r["id"] != id]
+                under_way(id, line(b, "Title") or one, told(b)[0], 6, told(b)[1])
+                notes.append(wait.format(id, ", ".join(held)))
+            elif new or id in shown:
+                is_done(id, line(b, "Title") or one)
         # A row put there by hand, whose id has no brief or one that names no job, isn't this script's: it stays, after the jobs'.
         progress += [r for r in data["rows"] if r.get("section") == "progress" and (r["id"] in stay or not (share(r["id"]) or line(read(f"briefs/{r['id']}/brief.md"), "Job")))]
         stands = {r["id"]: r["section"] for r in done + progress}
@@ -857,7 +926,7 @@ def main(args):
         print(__doc__)
         return
     BR = setting("FLEET_STATE_BRANCH", "fleet-state")
-    cmd, (plain, o) = args[0], options(args[1:], ("--close", "--unlock"), ("--step", "--set", "--result", "--override"))
+    cmd, (plain, o) = args[0], options(args[1:], ("--close", "--unlock"), ("--step", "--set", "--result", "--override", "--released"))
     one = lambda k: (o[k] or [None])[-1]
     n = len(plain)
     if cmd == "status" and n == 1:
@@ -869,7 +938,7 @@ def main(args):
     elif cmd in ("lock", "unlock") and n == 1:
         lock(plain[0], cmd == "lock", one("--override"))
     elif cmd == "record" and n == 2:
-        record(*plain, one("--step"), o["--set"], one("--result"), o["--close"], o["--unlock"])
+        record(*plain, one("--step"), o["--set"], one("--result"), o["--close"], o["--unlock"], o["--released"])
     elif cmd == "board" and n in (1, 2):
         board(plain[0], plain[1] if n == 2 else None)
     else:

@@ -23,7 +23,7 @@ Written by ⚙️ [setup] Fleet from the setup answers. Change it by talking to 
 {land-fast} | Smoke: the product opens and does its main thing | `<command>`, or the full check where that shows it and takes under about 5 minutes | <a minute or so> | before every landing, with the full check |
 {slow-checks} | Slow | `<command>`; for share k of n: `<command>`; result file: `<path>`; resumes after a cut: <no / command> | <minutes, on how many machines> | {!land-fast:on every stack, before it lands}{land-fast:in the big run} |
 
-- **A red check is accepted** only where every failure is one {!land-fast:the shared branch}{land-fast:the last tested head} has too on that machine, or one the project's own rules accept, shown by running it alone on both; the coordinator records each in `gates/<sha>/<check>-accepted.md`, with its task.
+- **A red check is accepted** only where every failure is one {!land-fast:the shared branch}{land-fast:the last tested head} has too on that machine, or one the project's own rules accept, shown by running it alone on both, or one that counters show the change can't have caused (`skills/fleet-land-batch/SKILL.md`, "Which change broke it"); the coordinator records each in `gates/<sha>/<check>-accepted.md`, with its task.
 {slow-checks} - Gate verdict for the slow checks: `<command that merges the shares' result files into one verdict, or "every share passed">`.
 {slow-checks} - Runners store results as `gates/<sha>/<share name>.*`; shares are named `share-1-of-3` …
 {slow-checks}{!land-fast} - Slow checks on a branch's reviewed head too, before it joins a stack: <every behavior change | must-never-break changes only | none>

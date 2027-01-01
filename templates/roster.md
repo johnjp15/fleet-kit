@@ -26,6 +26,7 @@ Handoff: `none` · `ready <time>` · `successor <session id> <time>` · `done <t
 {breaking-cases} | broke-before.md | the chat whose area is the tests, else 💬 [main] |
 | briefs/<id>/plan.md, result.md | the worker agent building it |
 | briefs/<id>/review-<n>.md (or -<n>a, -<n>b) | that reviewer |
+| briefs/<id>/released.md | whoever records the release, by `job record … --released <id>@<commit>` |
 | briefs/<id>/fix-<n>.md, where a fix order holds more than the review | the coordinator |
 {product-check} | gates/<sha>/experience.md | that commit's product check |
 {slow-checks} | gates/<sha>/<share name>.* | that share's gate runner |
